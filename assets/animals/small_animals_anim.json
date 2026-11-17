@@ -1,0 +1,124 @@
+{
+  "note": "Mọi khung đều quay mặt sang PHẢI (+x). Khi di chuyển sang trái thì lật ngang, KHÔNG xoay theo góc. 'anchor' là tâm bóng = vị trí chân trên mặt đất của con vật; luôn đặt anchor tại (x, y) của con vật rồi vẽ, khung nhảy/bay sẽ tự nằm cao hơn bóng.",
+  "source_scale": "Khung gốc cao ~80-100px; trong game vẽ ở tỉ lệ nhỏ hơn (gợi ý: thỏ 0.45, chuột 0.42, bướm 0.50), tiền xử lý một lần bằng area-averaging rồi vẽ 1:1.",
+  "rabbit": {
+    "frame_size": [
+      93,
+      104
+    ],
+    "anchor": [
+      47,
+      95
+    ],
+    "frames": 6,
+    "sheet": "rabbit_sheet.png",
+    "suggested_scale": 0.45,
+    "clips": {
+      "idle": {
+        "frames": [
+          0,
+          1
+        ],
+        "frame_time": 0.6,
+        "loop": true,
+        "note": "ngồi thở, đổi khung mỗi 0.6s"
+      },
+      "hop": {
+        "frames": [
+          3,
+          2,
+          4,
+          5,
+          3
+        ],
+        "time_fractions": [
+          0.15,
+          0.25,
+          0.25,
+          0.2,
+          0.15
+        ],
+        "duration": 0.5,
+        "flee_duration": 0.32,
+        "arc_height_native_px": 25,
+        "note": "co người, bật lên, bay, đáp. Chỉ di chuyển ngang khi p trong (0.10, 0.90); tốc độ ngang = baseSpeed / (duration / (duration + rest))"
+      },
+      "rest_between_hops": [
+        0.25,
+        0.6
+      ],
+      "alert_pose": 1
+    }
+  },
+  "mouse": {
+    "frame_size": [
+      99,
+      83
+    ],
+    "anchor": [
+      49,
+      75
+    ],
+    "frames": 6,
+    "sheet": "mouse_sheet.png",
+    "suggested_scale": 0.42,
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "note": "ngồi đứng thẳng, thỉnh thoảng nhún nhẹ ±1px"
+      },
+      "run": {
+        "frames": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "frame_time": 0.07,
+        "flee_frame_time": 0.05,
+        "loop": true,
+        "note": "chu kỳ chạy; frame_time tỉ lệ nghịch với tốc độ thực"
+      },
+      "pause_every_sec": [
+        2.0,
+        5.0
+      ],
+      "pause_duration": [
+        0.3,
+        0.8
+      ]
+    }
+  },
+  "butterfly": {
+    "frame_size": [
+      81,
+      71
+    ],
+    "anchor": [
+      40,
+      70
+    ],
+    "frames": 7,
+    "sheet": "butterfly_sheet.png",
+    "suggested_scale": 0.5,
+    "variants": 7,
+    "clips": {
+      "flap": {
+        "mode": "code",
+        "scale_x_range": [
+          0.45,
+          1.0
+        ],
+        "freq_hz": 3.5,
+        "flee_freq_hz": 6.0,
+        "levels": 6,
+        "note": "7 khung là 7 con bướm KHÁC màu/dáng, không phải chu kỳ vỗ cánh. Vỗ cánh bằng cách co ngang quanh tâm sprite (sin), tính sẵn 6 mức."
+      },
+      "altitude_native_px": 44,
+      "bob_px": 8
+    }
+  }
+}
