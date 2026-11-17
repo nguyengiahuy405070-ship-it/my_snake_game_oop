@@ -49,12 +49,75 @@ public class ParticleSystem {
     }
 
     private final List<Particle> particles = new ArrayList<>();
+    private final List<Particle> pool = new ArrayList<>();
+    private static final Color DUST_COLOR = new Color(195, 175, 140, 180);
+
+    private void spawnPooled(double x, double y, double vx, double vy, Color color, double duration, int size) {
+        Particle p;
+        if (!pool.isEmpty()) {
+            p = pool.remove(pool.size() - 1);
+            p.x = x;
+            p.y = y;
+            p.vx = vx;
+            p.vy = vy;
+            p.color = color;
+            p.maxLife = duration;
+            p.life = duration;
+            p.size = size;
+        } else {
+            p = new Particle(x, y, vx, vy, color, duration, size);
+        }
+        particles.add(p);
+    }
+
+    public void spawnRabbitLandingDust(double wx, double wy) {
+        for (int i = 0; i < 3; i++) {
+            double angle = Math.random() * Math.PI * 2.0;
+            double speed = 10.0 + Math.random() * 15.0;
+            double vx = Math.cos(angle) * speed;
+            double vy = Math.sin(angle) * speed - 6.0;
+            double duration = 0.22 + Math.random() * 0.12;
+            int size = (i == 0) ? 3 : 2;
+            spawnPooled(wx, wy, vx, vy, DUST_COLOR, duration, size);
+        }
+    }
+
+    public void spawnFrogWaterSplash(double wx, double wy, double angle) {
+        // Sinh bọt nước và gợn nước phía sau chân ếch khi đạp nước
+        double rearAngle = angle + Math.PI;
+        for (int i = 0; i < 5; i++) {
+            double a = rearAngle + (Math.random() - 0.5) * 0.8;
+            double spd = 20.0 + Math.random() * 30.0;
+            double vx = Math.cos(a) * spd;
+            double vy = Math.sin(a) * spd;
+            Color col = (Math.random() < 0.5) ? new Color(186, 230, 253, 200) : new Color(255, 255, 255, 220);
+            spawnPooled(wx, wy, vx, vy, col, 0.35 + Math.random() * 0.25, 2 + (int)(Math.random() * 3));
+        }
+    }
+
+    public void spawnWaterSplashRing(double wx, double wy) {
+        // Hiệu ứng té nước (Splash Effect) tại Take-off và Landing của ếch
+        for (int i = 0; i < 10; i++) {
+            double angle = (i * (Math.PI * 2.0 / 10.0)) + (Math.random() - 0.5) * 0.3;
+            double speed = 25.0 + Math.random() * 35.0;
+            double vx = Math.cos(angle) * speed;
+            double vy = Math.sin(angle) * speed * 0.6 - 15.0;
+            double duration = 0.35 + Math.random() * 0.20;
+            int size = (i % 2 == 0) ? 3 : 2;
+            Color col = (Math.random() < 0.6) ? new Color(186, 230, 253, 220) : new Color(255, 255, 255, 240);
+            spawnPooled(wx, wy, vx, vy, col, duration, size);
+        }
+    }
 
     public void update(double dt) {
         Iterator<Particle> it = particles.iterator();
         while (it.hasNext()) {
-            if (it.next().update(dt)) {
+            Particle p = it.next();
+            if (p.update(dt)) {
                 it.remove();
+                if (pool.size() < 128) {
+                    pool.add(p);
+                }
             }
         }
     }
@@ -68,6 +131,10 @@ public class ParticleSystem {
                 p.render(g, camera);
             }
         }
+    }
+
+    public int getParticleCount() {
+        return particles.size();
     }
 
     public void spawnEat(double wx, double wy, Color color) {
@@ -139,6 +206,27 @@ public class ParticleSystem {
             double speed = 140.0 + Math.random() * 50.0;
             particles.add(new Particle(wx, wy, Math.cos(angle) * speed, Math.sin(angle) * speed,
                     new Color(250, 204, 21), 0.5, 4));
+        }
+    }
+
+    /**
+     * Sinh hiệu ứng đất đá chấn động khi Boss Gấu dậm đất (Ground Slam)
+     */
+    public void spawnGroundSlamDebris(double wx, double wy) {
+        Color[] debrisColors = {
+            new Color(139, 90, 43),   // Nâu đất
+            new Color(180, 130, 70),  // Cát vàng đất
+            new Color(80, 50, 25),    // Đá vụn sẫm
+            new Color(251, 191, 36),  // Tia chấn động vàng
+            new Color(245, 158, 11)   // Bụi đất nóng
+        };
+        for (int i = 0; i < 42; i++) {
+            double angle = Math.random() * Math.PI * 2;
+            double speed = 75.0 + Math.random() * 220.0;
+            Color col = debrisColors[(int) (Math.random() * debrisColors.length)];
+            int size = 3 + (int) (Math.random() * 6);
+            double life = 0.55 + Math.random() * 0.45;
+            particles.add(new Particle(wx, wy, Math.cos(angle) * speed, Math.sin(angle) * speed, col, life, size));
         }
     }
 

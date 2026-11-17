@@ -449,6 +449,7 @@ public class Snake {
     public double getSlitherTime() { return slitherTime; }
     public double getInvulnerableTimer() { return invulnerableTimer; }
     public boolean isHidden() { return hidden; }
+    public void setHidden(boolean hidden) { this.hidden = hidden; }
     public boolean isInWater() { return inWater; }
     public void setInWater(boolean inWater) { this.inWater = inWater; }
     public void setSlitherTime(double t) { this.slitherTime = t; }

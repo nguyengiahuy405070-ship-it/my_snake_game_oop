@@ -51,7 +51,13 @@ public class Boss {
         LUNGE,
         BITE,
         RETREAT,
-        RECOVER
+        RECOVER,
+        // Kỹ năng đặc biệt "Lao lại đập đất" (Ground Slam)
+        SLAM_ROAR_LOCK, // Bước 1: Gầm khóa mục tiêu (Target Lock)
+        SLAM_CHARGE,    // Bước 2: Lao cực nhanh thẳng hướng mục tiêu (The Charge)
+        SLAM_LEAP,      // Bước 3: Nhảy lên lấy đà (The Slam Prep)
+        SLAM_IMPACT,    // Bước 4: Đập đất chấn động AoE & Knockback (Ground Impact)
+        SLAM_RECOVERY   // Bước 5: Khựng lại mệt mỏi hồi sức (Recovery)
     }
 
     public enum SnakeBossState {
@@ -116,6 +122,17 @@ public class Boss {
     private int bearLungeComboCount = 0;
     private boolean wasStunned = false;
     private boolean postStunRecover = false;
+
+    // Kỹ năng đặc biệt của Boss Gấu: "Lao lại đập đất" (Ground Slam)
+    private double slamCooldownTimer = Config.BossConfig.BEAR_SLAM_COOLDOWN;
+    private double slamChargeDirX = 1.0;
+    private double slamChargeDirY = 0.0;
+    private double slamTraveled = 0.0;
+    private boolean slamDamageDone = false;
+    private double slamEpicenterX = 0.0;
+    private double slamEpicenterY = 0.0;
+    private double slamShockwaveTimer = -1.0;
+    private static final double SLAM_SHOCKWAVE_DURATION = 0.55;
 
     // Máy trạng thái kỹ năng riêng cho Boss Rắn (GIANT_PYTHON & VOID_DRAGON)
     private SnakeBossState snakeState = SnakeBossState.CHASE;
@@ -273,6 +290,12 @@ public class Boss {
                     bearBiteFxTimer = -1.0;
                 }
             }
+            if (slamShockwaveTimer >= 0.0) {
+                slamShockwaveTimer += dt;
+                if (slamShockwaveTimer >= SLAM_SHOCKWAVE_DURATION) {
+                    slamShockwaveTimer = -1.0;
+                }
+            }
         }
         if (tailWhipFxTimer >= 0.0) {
             tailWhipFxTimer += dt;
@@ -346,6 +369,9 @@ public class Boss {
         if (attackCooldown > 0.0) {
             attackCooldown = Math.max(0.0, attackCooldown - dt);
         }
+        if (slamCooldownTimer > 0.0) {
+            slamCooldownTimer = Math.max(0.0, slamCooldownTimer - dt);
+        }
         if (skillCooldown > 0.0) {
             skillCooldown = Math.max(0.0, skillCooldown - dt);
         }
@@ -376,7 +402,7 @@ public class Boss {
                     bearState = BearState.CHASE;
                     stateTime = 0.0;
                     bearLungeComboCount = 0;
-                    handleBearChase(dt, player, world, distToPlayer, enraged);
+                    handleBearChase(dt, player, world, distToPlayer, enraged, texts);
                 } else {
                     handleBearPatrol(dt, player, world);
                 }
@@ -388,7 +414,7 @@ public class Boss {
                     stateTime = 0.0;
                     handleBearPatrol(dt, player, world);
                 } else {
-                    handleBearChase(dt, player, world, distToPlayer, enraged);
+                    handleBearChase(dt, player, world, distToPlayer, enraged, texts);
                 }
             }
             case WINDUP -> {
@@ -503,6 +529,94 @@ public class Boss {
                     enterRecoveryState();
                 }
             }
+            case SLAM_ROAR_LOCK -> {
+                isCharging = false;
+                bearMoving = false;
+                if (player.isHidden()) {
+                    bearState = BearState.CHASE;
+                    stateTime = 0.0;
+                    break;
+                }
+                angle = Math.atan2(player.getY() - y, player.getX() - x);
+                lockedTargetX = player.getX();
+                lockedTargetY = player.getY();
+                stateTime += dt;
+                if (stateTime >= Config.BossConfig.BEAR_SLAM_ROAR_TIME) {
+                    double dx = lockedTargetX - x;
+                    double dy = lockedTargetY - y;
+                    double dist = Math.hypot(dx, dy);
+                    if (dist > 1e-4) {
+                        slamChargeDirX = dx / dist;
+                        slamChargeDirY = dy / dist;
+                        angle = Math.atan2(dy, dx);
+                    } else {
+                        slamChargeDirX = Math.cos(angle);
+                        slamChargeDirY = Math.sin(angle);
+                    }
+                    slamTraveled = 0.0;
+                    bearState = BearState.SLAM_CHARGE;
+                    stateTime = 0.0;
+                    isCharging = true;
+                    bearDustFxX = x;
+                    bearDustFxY = y;
+                    bearDustFxTimer = 0.0;
+                    if (camera != null) camera.shake(5.0);
+                }
+            }
+            case SLAM_CHARGE -> {
+                stateTime += dt;
+                isCharging = true;
+                double spd = Config.BossConfig.BEAR_SLAM_CHARGE_SPEED * (enraged ? 1.2 : 1.0);
+                double step = spd * dt;
+                double prevX = x;
+                double prevY = y;
+                boolean moved = moveBearWithCollision(world, slamChargeDirX * step, slamChargeDirY * step);
+                slamTraveled += step;
+                recordBearStepDist(prevX, prevY);
+
+                double dPlayer = Math.hypot(player.getX() - x, player.getY() - y);
+                double distToTarget = Math.hypot(lockedTargetX - x, lockedTargetY - y);
+
+                if (!moved || dPlayer <= 50.0 || distToTarget <= 30.0 || slamTraveled >= Config.BossConfig.BEAR_SLAM_CHARGE_MAX_DIST) {
+                    bearState = BearState.SLAM_LEAP;
+                    stateTime = 0.0;
+                    isCharging = false;
+                }
+            }
+            case SLAM_LEAP -> {
+                stateTime += dt;
+                isCharging = false;
+                double leapMoveSpd = Config.BossConfig.BEAR_BASE_SPEED * 0.6;
+                moveBearWithCollision(world, slamChargeDirX * leapMoveSpd * dt, slamChargeDirY * leapMoveSpd * dt);
+                if (stateTime >= Config.BossConfig.BEAR_SLAM_LEAP_TIME) {
+                    bearState = BearState.SLAM_IMPACT;
+                    stateTime = 0.0;
+                    slamDamageDone = false;
+                    performBearSlamImpact(player, camera, particles, texts);
+                }
+            }
+            case SLAM_IMPACT -> {
+                if (!slamDamageDone) {
+                    performBearSlamImpact(player, camera, particles, texts);
+                }
+                isCharging = false;
+                stateTime += dt;
+                if (stateTime >= Config.BossConfig.BEAR_SLAM_IMPACT_TIME) {
+                    bearState = BearState.SLAM_RECOVERY;
+                    stateTime = 0.0;
+                    slamCooldownTimer = Config.BossConfig.BEAR_SLAM_COOLDOWN;
+                }
+            }
+            case SLAM_RECOVERY -> {
+                isCharging = false;
+                bearMoving = false;
+                stateTime += dt;
+                if (stateTime >= Config.BossConfig.BEAR_SLAM_RECOVERY_TIME) {
+                    enterRecoveryState();
+                    bearState = BearState.CHASE;
+                    stateTime = 0.0;
+                }
+            }
         }
 
         // Kiểm tra sập bẫy thú (Điểm yếu chí mạng của Boss Gấu — ngắt mọi trạng thái!)
@@ -524,8 +638,22 @@ public class Boss {
         recordBearStepDist(prevX, prevY);
     }
 
-    private void handleBearChase(double dt, PlayerSnake player, ChunkManager world, double distToPlayer, boolean enraged) {
+    private void handleBearChase(double dt, PlayerSnake player, ChunkManager world, double distToPlayer, boolean enraged, FloatingTextManager texts) {
         angle = Math.atan2(player.getY() - y, player.getX() - x);
+
+        // KỸ NĂNG ĐẶC BIỆT: "Lao lại đập đất" (Ground Slam)
+        if (slamCooldownTimer <= 0.0 && distToPlayer <= 420.0 && attackCooldown <= 0.0 && !player.isHidden()) {
+            bearState = BearState.SLAM_ROAR_LOCK;
+            stateTime = 0.0;
+            isCharging = false;
+            lockedTargetX = player.getX();
+            lockedTargetY = player.getY();
+            angle = Math.atan2(lockedTargetY - y, lockedTargetX - x);
+            if (texts != null) {
+                texts.spawn(x, y - 48, "GẦM NỔ NỘ KHÍ!", new Color(251, 146, 60), 1.2, 16);
+            }
+            return;
+        }
         if (distToPlayer < Config.BossConfig.BEAR_TRIGGER_DIST && attackCooldown <= 0.0) {
             bearState = BearState.WINDUP;
             stateTime = 0.0;
@@ -623,6 +751,60 @@ public class Boss {
             }
         }
         biteDamageDone = true;
+    }
+
+    /**
+     * Thực hiện đòn dậm đất chấn động AoE & Knockback của Boss Gấu (Ground Slam Impact)
+     */
+    private void performBearSlamImpact(PlayerSnake player, Camera camera, ParticleSystem particles, FloatingTextManager texts) {
+        if (slamDamageDone) return;
+        slamDamageDone = true;
+
+        slamEpicenterX = x + Math.cos(angle) * 32.0;
+        slamEpicenterY = y + Math.sin(angle) * 32.0;
+        slamShockwaveTimer = 0.0;
+
+        // 1. Kiểm tra va chạm AoE OverlapCircle trên đầu và các đốt thân rắn
+        double aoeR = Config.BossConfig.BEAR_SLAM_AOE_RADIUS;
+        double distToHead = Math.hypot(player.getX() - slamEpicenterX, player.getY() - slamEpicenterY);
+        boolean hitPlayer = distToHead <= aoeR;
+
+        if (!hitPlayer && player.getSegments() != null) {
+            for (SnakeSegment seg : player.getSegments()) {
+                if (Math.hypot(seg.x - slamEpicenterX, seg.y - slamEpicenterY) <= aoeR) {
+                    hitPlayer = true;
+                    break;
+                }
+            }
+        }
+
+        // 2. Gây sát thương nặng và đẩy lùi (Knockback)
+        if (hitPlayer && !player.isHidden()) {
+            if (player.takeDamage(Config.BossConfig.BEAR_SLAM_DAMAGE, camera)) {
+                double pushAngle = Math.atan2(player.getY() - slamEpicenterY, player.getX() - slamEpicenterX);
+                double pushDist = Config.BossConfig.BEAR_SLAM_KNOCKBACK_FORCE;
+                player.knockback(Math.cos(pushAngle) * pushDist, Math.sin(pushAngle) * pushDist);
+
+                if (texts != null) {
+                    texts.spawn(player.getX(), player.getY() - 36,
+                            "ĐẬP ĐẤT DIỆN RỘNG (-" + Config.BossConfig.BEAR_SLAM_DAMAGE + " HP)!",
+                            new Color(245, 158, 11), 2.0, 17);
+                }
+                GamePanel.triggerHitStop(0.08);
+                SoundManager.playHit();
+            }
+        }
+
+        // 3. Rung chấn Camera (Camera Shake)
+        if (camera != null) {
+            camera.shake(Config.BossConfig.BEAR_SLAM_SHAKE_INTENSITY);
+        }
+
+        // 4. Sinh hiệu ứng hạt đất đá văng & Vòng sóng xung kích (Shockwave Ring)
+        if (particles != null) {
+            particles.spawnGroundSlamDebris(slamEpicenterX, slamEpicenterY);
+            particles.spawnShockwaveRing(slamEpicenterX, slamEpicenterY);
+        }
     }
 
     private static double normalizeAngleDiff(double diff) {
@@ -997,6 +1179,7 @@ public class Boss {
         angle = aimAngle;
 
         if (projectiles != null) {
+            // Khớp chính xác với Sprite Sheet image_13.png: Col 2 (3 cầu lửa) và Col 3 (5 cầu lửa)
             int count = enraged ? 5 : 3;
             double spreadStep = enraged ? 0.17 : 0.22;
             int half = count / 2;
@@ -1305,12 +1488,43 @@ public class Boss {
             case RETREAT -> dur = Config.BossConfig.BEAR_RETREAT_TIME
                     * (enraged ? Config.BossConfig.BEAR_ENRAGE_RETREAT_MULT : 1.0);
             case RECOVER -> dur = Config.BossConfig.BEAR_RECOVER_TIME;
+            case SLAM_ROAR_LOCK -> dur = Config.BossConfig.BEAR_SLAM_ROAR_TIME;
+            case SLAM_CHARGE -> {
+                return Math.max(0.0, Math.min(1.0, slamTraveled / Config.BossConfig.BEAR_SLAM_CHARGE_MAX_DIST));
+            }
+            case SLAM_LEAP -> dur = Config.BossConfig.BEAR_SLAM_LEAP_TIME;
+            case SLAM_IMPACT -> dur = Config.BossConfig.BEAR_SLAM_IMPACT_TIME;
+            case SLAM_RECOVERY -> dur = Config.BossConfig.BEAR_SLAM_RECOVERY_TIME;
             default -> {
                 return 0.0;
             }
         }
         if (dur <= 1e-6) return 1.0;
         return Math.max(0.0, Math.min(1.0, stateTime / dur));
+    }
+
+    // Getters & tiện ích cho kỹ năng Ground Slam (Lao lại đập đất) của Boss Gấu
+    public double getSlamCooldownTimer() { return slamCooldownTimer; }
+    public void setSlamCooldownTimer(double t) { this.slamCooldownTimer = t; }
+    public double getSlamEpicenterX() { return slamEpicenterX; }
+    public double getSlamEpicenterY() { return slamEpicenterY; }
+    public double getSlamShockwaveTimer() { return slamShockwaveTimer; }
+    public boolean isPerformingGroundSlam() {
+        return bearState == BearState.SLAM_ROAR_LOCK
+                || bearState == BearState.SLAM_CHARGE
+                || bearState == BearState.SLAM_LEAP
+                || bearState == BearState.SLAM_IMPACT
+                || bearState == BearState.SLAM_RECOVERY;
+    }
+
+    public void triggerGroundSlam(PlayerSnake player) {
+        if (type != Type.BEAR || !alive || stunTimer > 0) return;
+        bearState = BearState.SLAM_ROAR_LOCK;
+        stateTime = 0.0;
+        isCharging = false;
+        lockedTargetX = player.getX();
+        lockedTargetY = player.getY();
+        angle = Math.atan2(lockedTargetY - y, lockedTargetX - x);
     }
 
     // Getter trạng thái kỹ năng Boss Rắn

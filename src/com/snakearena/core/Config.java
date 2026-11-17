@@ -155,6 +155,8 @@ public class Config {
         public static final double EAGLE_STRIKE_RADIUS = 95.0; // Phạm vi tấn công diện rộng lớn
         public static final int EAGLE_DAMAGE = 40;             // Sát thương 40 HP
         public static final double EAGLE_ASCEND_TIME = 1.4;
+        public static final double EAGLE_SKY_SCALE = 1.05;      // Tỉ lệ sải cánh khi ở trên trời (bay lượn & bay vút lên ~140-160px)
+        public static final double EAGLE_STRIKE_SCALE = 1.35;   // Tỉ lệ phóng to khi bổ nhào vồ sát đất (~190-215px)
 
         public static final double AI_HUNTER_AGGRO_RADIUS = 460.0;
         public static final double AI_HUNTER_SPEED = 175.0;
@@ -200,6 +202,20 @@ public class Config {
         public static final double BEAR_ENRAGE_LUNGE_SPEED_MULT = 1.2;
         public static final double BEAR_ENRAGE_RETREAT_MULT = 0.7;
         public static final double BEAR_ENRAGE_DOUBLE_LUNGE_CHANCE = 0.35;
+
+        // Kỹ năng đặc biệt của Boss Gấu: "Lao lại đập đất" (Ground Slam)
+        public static final double BEAR_SLAM_COOLDOWN = 10.0;            // Thời gian hồi chiêu Ground Slam (10.0s)
+        public static final double BEAR_SLAM_ROAR_TIME = 0.85;           // Bước 1: Gầm khóa mục tiêu (Target Lock)
+        public static final double BEAR_SLAM_CHARGE_SPEED = 340.0;       // Bước 2: Tốc độ phi nước đại cực nhanh
+        public static final double BEAR_SLAM_CHARGE_MAX_DIST = 380.0;    // Tầm lao tối đa
+        public static final double BEAR_SLAM_LEAP_TIME = 0.45;           // Bước 3: Nhảy lên lấy đà (The Slam Prep)
+        public static final double BEAR_SLAM_LEAP_HEIGHT = 38.0;         // Độ cao nhảy parabol
+        public static final double BEAR_SLAM_IMPACT_TIME = 0.35;         // Bước 4: Đập đất chấn động (Ground Impact)
+        public static final double BEAR_SLAM_AOE_RADIUS = 115.0;         // Bán kính vùng đập AoE OverlapCircle
+        public static final int    BEAR_SLAM_DAMAGE = 55;                // Sát thương diện rộng nặng nề
+        public static final double BEAR_SLAM_KNOCKBACK_FORCE = 160.0;    // Lực hất văng (Knockback) rắn
+        public static final double BEAR_SLAM_SHAKE_INTENSITY = 22.0;     // Độ rung camera
+        public static final double BEAR_SLAM_RECOVERY_TIME = 1.5;        // Bước 5: Khựng lại mệt mỏi hồi sức (1.5s)
 
         // Cấp 3 Boss (Màn 1): Thái Cổ Cự Trăn & Kỹ năng Boss Rắn
         public static final int PYTHON_MAX_HP = 950;
@@ -257,5 +273,72 @@ public class Config {
         public static final float SHADOW_ALPHA = 0.32f;
         public static final float TREE_OCCLUSION_ALPHA = 0.55f;
         public static final Color WATER_COLOR = new Color(29, 66, 75);
+    }
+
+    // 8. Hoạt ảnh & Trạng thái con mồi cấp thấp (Thỏ, Chuột, Bướm)
+    public static class PreyAnim {
+        // Tỉ lệ thu nhỏ tiền xử lý lúc nạp (Pre-scale)
+        public static final double RABBIT_SCALE = 0.45;
+        public static final double MOUSE_SCALE = 0.42;
+        public static final double BUTTERFLY_SCALE = 0.50;
+
+        // Thỏ (Rabbit)
+        public static final double RABBIT_REST_MIN = 0.25;
+        public static final double RABBIT_REST_MAX = 0.60;
+        public static final double RABBIT_IDLE_FRAME_TIME = 0.60;
+        public static final double RABBIT_HOP_DURATION = 0.50;
+        public static final double RABBIT_HOP_FLEE_DURATION = 0.32;
+        public static final double RABBIT_ARC_HEIGHT_NATIVE = 25.0;
+        public static final double RABBIT_MOVE_START_P = 0.10;
+        public static final double RABBIT_MOVE_END_P = 0.90;
+        public static final double RABBIT_ALERT_RADIUS_MULT = 1.4;
+        public static final double RABBIT_ALERT_DURATION = 0.15;
+        public static final double RABBIT_SHADOW_SHRINK_PEAK = 0.25;
+
+        // Chuột (Mouse)
+        public static final double MOUSE_RUN_FRAME_TIME = 0.07;
+        public static final double MOUSE_FLEE_FRAME_TIME = 0.05;
+        public static final double MOUSE_PAUSE_MIN = 0.30;
+        public static final double MOUSE_PAUSE_MAX = 0.80;
+        public static final double MOUSE_PAUSE_INTERVAL_MIN = 2.0;
+        public static final double MOUSE_PAUSE_INTERVAL_MAX = 5.0;
+        public static final double MOUSE_SNIFF_BOB_AMP = 1.0;
+
+        // Bướm (Butterfly)
+        public static final int BUTTERFLY_VARIANTS = 7;
+        public static final double BUTTERFLY_FREQ = 3.5;
+        public static final double BUTTERFLY_FLEE_FREQ = 6.0;
+        public static final int BUTTERFLY_FLAP_LEVELS = 6;
+        public static final double BUTTERFLY_MIN_SCALE_X = 0.45;
+        public static final double BUTTERFLY_MAX_SCALE_X = 1.0;
+        public static final double BUTTERFLY_ALTITUDE_NATIVE = 44.0;
+        public static final double BUTTERFLY_BOB_AMP_NATIVE = 8.0;
+        public static final double BUTTERFLY_SPEED_OSC_AMP = 0.20;
+        public static final double BUTTERFLY_HYSTERESIS_THRESHOLD = 0.25;
+
+        // Ếch (Frog - Longer Parabolic Jump & Splash Effects)
+        public static final double FROG_SCALE = 0.28;
+        public static final double FROG_JUMP_DIST_WANDER = 85.0;
+        public static final double FROG_JUMP_DIST_FLEE = 145.0;
+        public static final double FROG_ARC_HEIGHT = 32.0;
+        public static final double FROG_HOP_DURATION = 0.48;
+        public static final double FROG_HOP_FLEE_DURATION = 0.36;
+        public static final double FROG_REST_MIN = 0.70;
+        public static final double FROG_REST_MAX = 1.30;
+        public static final double FROG_FLEE_REST_MIN = 0.10;
+        public static final double FROG_FLEE_REST_MAX = 0.20;
+        public static final double FROG_SHADOW_SHRINK_PEAK = 0.50;
+        public static final double FROG_SQUASH_LAND_X = 1.25;
+        public static final double FROG_SQUASH_LAND_Y = 0.78;
+        public static final double FROG_SWIM_KICK_DURATION = 0.36;
+        public static final double FROG_SWIM_FLEE_DURATION = 0.24;
+        public static final double FROG_SWIM_REST_MIN = 0.50;
+        public static final double FROG_SWIM_REST_MAX = 1.00;
+        public static final double FROG_WATER_BOB_AMP = 2.2;
+        public static final double FROG_WATER_BOB_FREQ = 2.8;
+
+        // Chung
+        public static final double PREY_ANIM_VIEWPORT_PADDING = 100.0;
+        public static final float PREY_HIDDEN_ALPHA = 0.60f;
     }
 }

@@ -84,6 +84,7 @@ public class LayeredRenderer {
     public static final int    BEAR_SHADOW_H            = 44;
 
     public static final AlphaComposite COMPOSITE_BEAR_STREAK = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.70f);
+    public static final AlphaComposite COMPOSITE_BUTTERFLY_SHADOW = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.15f);
     public static final Color  COLOR_BEAR_STUN_DOT           = new Color(250, 204, 21);
     public static final Color  COLOR_BEAR_TELEGRAPH_BORDER   = new Color(248, 113, 113, 150);
     private static final Color[] BEAR_TELEGRAPH_FILL_COLORS  = new Color[16];
@@ -695,6 +696,14 @@ public class LayeredRenderer {
     private static BufferedImage[][] bearBiteFrames = null;        // [5][16]
     private static BufferedImage cachedBearShadow = null;          // Elip mềm alpha 0.25 dưới gấu
 
+    // Sprite Kỹ năng Ground Slam (Lao lại đập đất)
+    private static BufferedImage[] bearSlamRoarFrames = null;      // [2] bear_roar_0, bear_roar_1
+    private static BufferedImage[] bearSlamChargeFrames = null;    // [2] bear_charge_0, bear_charge_1
+    private static BufferedImage[] bearSlamLeapFrames = null;      // [2] bear_leap_0, bear_leap_1
+    private static BufferedImage[] bearSlamImpactFrames = null;    // [2] bear_slam_0, bear_slam_impact
+    private static BufferedImage   bearSlamShockwave = null;       // bear_shockwave_fx
+    private static BufferedImage   bearSlamRecover = null;         // bear_slam_recover
+
     private final int[] bearTeleX = new int[16];
     private final int[] bearTeleY = new int[16];
     private final int[] snakeTeleX = new int[16];
@@ -759,6 +768,26 @@ public class LayeredRenderer {
             new Color(SHADOW_LAND_COLOR.getRed(), SHADOW_LAND_COLOR.getGreen(), SHADOW_LAND_COLOR.getBlue(), 0)
         };
         cachedBearShadow = createRadialShadowImage(BEAR_SHADOW_W, BEAR_SHADOW_H, bearShadowFrac, bearShadowCols);
+
+        // 5. Sprite Kỹ năng Ground Slam (Lao lại đập đất)
+        bearSlamRoarFrames = new BufferedImage[] {
+            loadBearAsset("slam/bear_roar_0.png"),
+            loadBearAsset("slam/bear_roar_1.png")
+        };
+        bearSlamChargeFrames = new BufferedImage[] {
+            loadBearAsset("slam/bear_charge_0.png"),
+            loadBearAsset("slam/bear_charge_1.png")
+        };
+        bearSlamLeapFrames = new BufferedImage[] {
+            loadBearAsset("slam/bear_leap_0.png"),
+            loadBearAsset("slam/bear_leap_1.png")
+        };
+        bearSlamImpactFrames = new BufferedImage[] {
+            loadBearAsset("slam/bear_slam_0.png"),
+            loadBearAsset("slam/bear_slam_impact.png")
+        };
+        bearSlamShockwave = loadBearAsset("slam/bear_shockwave_fx.png");
+        bearSlamRecover = loadBearAsset("slam/bear_slam_recover.png");
 
         bearSpritesInitialized = true;
     }
@@ -1149,15 +1178,36 @@ public class LayeredRenderer {
             }
         }
 
-        // 2. Bóng con mồi (Cá đại dương hoặc thú trên cạn)
+        // 2. Bóng con mồi (Cá đại dương, thú nhỏ trên cạn, bướm trên không)
         for (Prey prey : preys) {
-            if (!prey.isAlive() || (!prey.isWaterOnly() && prey.getType() == Prey.Type.BUTTERFLY) || !camera.isVisible(prey.getX(), prey.getY(), 32)) continue;
+            if (!prey.isAlive() || !camera.isVisible(prey.getX(), prey.getY(), 48)) continue;
             boolean preyInWater = (stageId == 2 || prey.isWaterOnly());
-            int footW = 16;
-            int sw = Math.round(footW * SHADOW_WIDTH_RATIO);
-            int sh = Math.max(3, Math.round(sw * SHADOW_HEIGHT_RATIO));
             Point2D.Double pos = camera.worldToScreen(prey.getX() + offX, prey.getY() + 3 + offY);
-            drawCachedShadow(g, pos.x, pos.y, sw, sh, preyInWater);
+
+            if (prey.getType() == Prey.Type.RABBIT) {
+                // Bóng thỏ nằm trên đất, co nhỏ tối đa 25% ở đỉnh cú nhảy
+                int footW = 16;
+                double maxLift = Config.PreyAnim.RABBIT_ARC_HEIGHT_NATIVE * Config.PreyAnim.RABBIT_SCALE;
+                double liftRatio = maxLift > 0 ? Math.min(1.0, Math.max(0.0, prey.getLift() / maxLift)) : 0.0;
+                int sw = (int) Math.round(footW * SHADOW_WIDTH_RATIO * (1.0 - Config.PreyAnim.RABBIT_SHADOW_SHRINK_PEAK * liftRatio));
+                int sh = Math.max(3, (int) Math.round(sw * SHADOW_HEIGHT_RATIO));
+                drawCachedShadow(g, pos.x, pos.y, sw, sh, preyInWater);
+            } else if (prey.getType() == Prey.Type.BUTTERFLY) {
+                // Bóng bướm trên mặt đất cố định, mờ nhạt và nhỏ hơn khi bay cao
+                if (!preyInWater) {
+                    int sw = (int) Math.round(14 * SHADOW_WIDTH_RATIO * 0.75);
+                    int sh = Math.max(2, (int) Math.round(sw * SHADOW_HEIGHT_RATIO));
+                    Composite oldComp = g.getComposite();
+                    g.setComposite(COMPOSITE_BUTTERFLY_SHADOW);
+                    drawCachedShadow(g, pos.x, pos.y, sw, sh, false);
+                    g.setComposite(oldComp);
+                }
+            } else {
+                int footW = 16;
+                int sw = Math.round(footW * SHADOW_WIDTH_RATIO);
+                int sh = Math.max(3, Math.round(sw * SHADOW_HEIGHT_RATIO));
+                drawCachedShadow(g, pos.x, pos.y, sw, sh, preyInWater);
+            }
         }
 
         // 3. Bóng Cá Sấu Đầm Nước
@@ -1228,6 +1278,8 @@ public class LayeredRenderer {
                 }
                 if (b.getBearState() == Boss.BearState.WINDUP && b.getStunTimer() <= 0.0) {
                     drawBearTelegraph(g, camera, b);
+                } else if (b.getBearState() == Boss.BearState.SLAM_ROAR_LOCK && b.getStunTimer() <= 0.0) {
+                    drawBearSlamTelegraph(g, camera, b);
                 }
             } else if (b.getType() == Boss.Type.SWAMP_KING || b.getType() == Boss.Type.OCTOPUS) {
                 if (!camera.isVisible(b.getX(), b.getY(), 64)) continue;
@@ -1550,6 +1602,44 @@ public class LayeredRenderer {
 
     private void drawPrey(Graphics2D g, Camera camera, Prey prey) {
         Point2D.Double pos = camera.worldToScreen(prey.getX(), prey.getY());
+
+        if (prey.getType() == Prey.Type.RABBIT) {
+            BufferedImage img = PreyAnimations.getRabbitFrame(prey.getCurrentFrame(), prey.isFacingRight());
+            if (img != null) {
+                int ax = PreyAnimations.getRabbitAnchorX(prey.isFacingRight());
+                int ay = PreyAnimations.getRabbitAnchorY();
+                int drawX = (int) Math.round(pos.x - ax);
+                int drawY = (int) Math.round(pos.y - ay - prey.getLift());
+                PreyAnimations.drawSpriteWithHitFlash(g, img, drawX, drawY, prey.isHidden(), prey.getStunTimer() > 0);
+                return;
+            }
+        } else if (prey.getType() == Prey.Type.MOUSE) {
+            BufferedImage img = PreyAnimations.getMouseFrame(prey.getCurrentFrame(), prey.isFacingRight());
+            if (img != null) {
+                int ax = PreyAnimations.getMouseAnchorX(prey.isFacingRight());
+                int ay = PreyAnimations.getMouseAnchorY();
+                int drawX = (int) Math.round(pos.x - ax);
+                int drawY = (int) Math.round(pos.y - ay - prey.getLift());
+                PreyAnimations.drawSpriteWithHitFlash(g, img, drawX, drawY, prey.isHidden(), prey.getStunTimer() > 0);
+                return;
+            }
+        } else if (prey.getType() == Prey.Type.FROG) {
+            boolean inWater = prey.isInWater();
+            BufferedImage img = inWater
+                    ? FrogAnimations.getSwimFrame(prey.getCurrentFrame(), prey.isFacingRight())
+                    : FrogAnimations.getLandFrame(prey.getCurrentFrame(), prey.isFacingRight());
+            if (img != null) {
+                int ax = inWater ? FrogAnimations.getSwimAnchorX(prey.isFacingRight()) : FrogAnimations.getLandAnchorX(prey.isFacingRight());
+                int ay = inWater ? FrogAnimations.getSwimAnchorY() : FrogAnimations.getLandAnchorY();
+                int drawX = (int) Math.round(pos.x - ax);
+                int drawY = (int) Math.round(pos.y - ay - prey.getLift() - prey.getFrogWaterBob());
+                FrogAnimations.drawSpriteWithHitFlash(g, img, drawX, drawY,
+                        prey.getFrogSquashX(), prey.getFrogSquashY(),
+                        prey.isHidden(), prey.getStunTimer() > 0);
+                return;
+            }
+        }
+
         String key = switch (prey.getType()) {
             case RABBIT -> "rabbit";
             case FROG -> "frog";
@@ -5787,6 +5877,53 @@ public class LayeredRenderer {
     }
 
     /**
+     * Vẽ vùng cảnh báo kỹ năng đập đất (Ground Slam Telegraph) của Boss Gấu:
+     * - Tia ngắm hướng lao từ Boss đến vị trí mục tiêu
+     * - Vùng đỏ tròn AoE cảnh báo dậm đất với bán kính BEAR_SLAM_AOE_RADIUS (115px)
+     * - Vòng đếm ngược tụ lực mở rộng dần từ tâm ra ngoài
+     */
+    public void drawBearSlamTelegraph(Graphics2D g, Camera camera, Boss boss) {
+        if (boss == null || boss.getStunTimer() > 0.0) return;
+        if (boss.getBearState() != Boss.BearState.SLAM_ROAR_LOCK) return;
+
+        Point2D.Double pBoss = camera.worldToScreen(boss.getX(), boss.getY());
+        Point2D.Double pTarget = camera.worldToScreen(boss.getLockedTargetX(), boss.getLockedTargetY());
+
+        double progress = boss.getBearStateProgress();
+        double radius = Config.BossConfig.BEAR_SLAM_AOE_RADIUS;
+        int ir = (int) Math.round(radius);
+
+        Stroke oldStroke = g.getStroke();
+
+        // 1. Tia hướng lao thẳng (Charge Trajectory)
+        g.setColor(new Color(251, 146, 60, Math.min(255, (int)(110 + 100 * progress))));
+        g.setStroke(STROKE_PLAIN_2_0);
+        g.drawLine((int) Math.round(pBoss.x), (int) Math.round(pBoss.y),
+                   (int) Math.round(pTarget.x), (int) Math.round(pTarget.y));
+
+        // 2. Vùng đỏ AoE cảnh báo dậm đất
+        int alphaFill = Math.min(255, (int) (35 + 85 * progress));
+        g.setColor(new Color(239, 68, 68, alphaFill));
+        g.fillOval((int) Math.round(pTarget.x - ir), (int) Math.round(pTarget.y - ir * 0.72),
+                   ir * 2, (int) Math.round(ir * 1.44));
+
+        // 3. Vòng viền cảnh báo nhấp nháy
+        boolean blink = progress > 0.65 && (((int)(boss.getBearStateTime() / 0.08)) & 1) == 0;
+        g.setColor(blink ? new Color(254, 240, 138, 230) : new Color(239, 68, 68, 190));
+        g.setStroke(STROKE_PLAIN_2_5);
+        g.drawOval((int) Math.round(pTarget.x - ir), (int) Math.round(pTarget.y - ir * 0.72),
+                   ir * 2, (int) Math.round(ir * 1.44));
+
+        // 4. Vòng tiến trình tụ lực mở rộng dần từ tâm ra viền
+        int curR = Math.max(10, (int) Math.round(radius * progress));
+        g.setColor(new Color(250, 204, 21, 210));
+        g.drawOval((int) Math.round(pTarget.x - curR), (int) Math.round(pTarget.y - curR * 0.72),
+                   curR * 2, (int) Math.round(curR * 1.44));
+
+        g.setStroke(oldStroke);
+    }
+
+    /**
      * Vẽ vùng cảnh báo kỹ năng trên mặt đất cho Boss dạng Rắn (Lao cuộn vồ + Quẫy đuôi / Phun chùm độc).
      */
     public void drawSnakeBossTelegraph(Graphics2D g, Camera camera, Boss boss) {
@@ -6038,6 +6175,9 @@ public class LayeredRenderer {
             if (!bearWindupTelegraphDrawn && boss.getBearState() == Boss.BearState.WINDUP && boss.getStunTimer() <= 0.0) {
                 drawBearTelegraph(g, camera, boss);
             }
+            if (boss.getBearState() == Boss.BearState.SLAM_ROAR_LOCK && boss.getStunTimer() <= 0.0) {
+                drawBearSlamTelegraph(g, camera, boss);
+            }
 
             boolean enraged = boss.isBearEnraged();
             int dirIdx = angleToBearDirIndex(boss.getAngle());
@@ -6081,72 +6221,141 @@ public class LayeredRenderer {
                 drawBossRecoveryAura(g, pos.x, pos.y, boss, 46.0);
             }
 
-            // 3. Chọn frame theo trạng thái (theo bear_anim.json)
-            int row = 0;
-            int col = 0;
-            double drawScale = 1.0;
-
-            if (boss.getStunTimer() > 0.0) {
-                row = 0;
-                col = 0;
-            } else {
-                switch (boss.getBearState()) {
-                    case PATROL, CHASE -> {
-                        row = 0;
-                        col = boss.isBearMoving()
-                                ? (((int) Math.floor(boss.getWalkAnimTimer() / BEAR_WALK_FRAME_TIME)) & 3)
-                                : 0;
-                    }
-                    case WINDUP -> {
-                        row = 1;
-                        double p = boss.getBearStateProgress();
-                        if (p < 0.25) {
-                            col = 0;
-                        } else if (p < 0.55) {
-                            col = 1;
-                        } else {
-                            col = ((((int) Math.floor(boss.getBearStateTime() / BEAR_WINDUP_SHAKE_TIME)) & 1) == 0) ? 2 : 3;
-                        }
-                    }
-                    case LUNGE -> {
-                        row = 2;
-                        col = (boss.getBearStateProgress() < 0.35) ? 0 : 1;
-                    }
-                    case BITE -> {
-                        row = 2;
-                        col = (boss.getBearStateProgress() < 0.50) ? 2 : 3;
-                    }
-                    case RETREAT -> {
-                        row = 3;
-                        col = ((int) Math.floor(boss.getBearStateTime() / BEAR_RETREAT_FRAME_TIME)) & 3;
-                    }
-                    case RECOVER -> {
-                        row = 0;
-                        col = 0;
-                        drawScale = 1.0 + Math.sin(boss.getBearStateTime() * 14.0) * 0.035;
-                    }
-                }
+            // 2.8. Sóng xung kích chấn động đất khi Đập Đất (Ground Slam Shockwave)
+            double swTimer = boss.getSlamShockwaveTimer();
+            if (swTimer >= 0.0 && bearSlamShockwave != null) {
+                double swProg = Math.max(0.0, Math.min(1.0, swTimer / 0.55));
+                Point2D.Double pEpicenter = camera.worldToScreen(boss.getSlamEpicenterX(), boss.getSlamEpicenterY());
+                double swScale = 0.75 + 0.85 * swProg;
+                float swAlpha = (float) Math.max(0.0, 1.0 - swProg);
+                int swW = (int) Math.round(bearSlamShockwave.getWidth() * swScale);
+                int swH = (int) Math.round(bearSlamShockwave.getHeight() * swScale);
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, swAlpha));
+                g.drawImage(bearSlamShockwave, (int) Math.round(pEpicenter.x - swW * 0.5), (int) Math.round(pEpicenter.y - swH * 0.5), swW, swH, null);
+                g.setComposite(oldComp);
             }
 
-            BufferedImage[][][] sheetBank = enraged ? bearEnragedFrames : bearNormalFrames;
-            BufferedImage bearSprite = (sheetBank != null) ? sheetBank[row][col][dirIdx] : null;
-            if (bearSprite != null) {
-                if (drawScale != 1.0) {
-                    int w = (int) Math.round(BEAR_BAKED_SIZE * drawScale);
-                    int h = (int) Math.round(BEAR_BAKED_SIZE * drawScale);
-                    g.drawImage(
-                            bearSprite,
-                            (int) Math.round(pos.x - w * 0.5),
-                            (int) Math.round(pos.y - h * 0.5),
-                            w, h, null
-                    );
+            // 3. Chọn frame theo trạng thái (theo bear_anim.json hoặc sprite Ground Slam đặc biệt)
+            if (boss.isPerformingGroundSlam() && boss.getStunTimer() <= 0.0) {
+                BufferedImage slamSprite = null;
+                boolean flip = Math.cos(boss.getAngle()) < 0;
+                double leapOffset = 0.0;
+                double slamScale = 1.0;
+
+                switch (boss.getBearState()) {
+                    case SLAM_ROAR_LOCK -> {
+                        if (bearSlamRoarFrames != null && bearSlamRoarFrames.length > 0) {
+                            int f = ((int) (boss.getBearStateTime() / 0.22)) % bearSlamRoarFrames.length;
+                            slamSprite = bearSlamRoarFrames[f];
+                        }
+                    }
+                    case SLAM_CHARGE -> {
+                        if (bearSlamChargeFrames != null && bearSlamChargeFrames.length > 0) {
+                            int f = ((int) (boss.getBearStateTime() / 0.10)) % bearSlamChargeFrames.length;
+                            slamSprite = bearSlamChargeFrames[f];
+                        }
+                    }
+                    case SLAM_LEAP -> {
+                        if (bearSlamLeapFrames != null && bearSlamLeapFrames.length > 0) {
+                            int f = boss.getBearStateProgress() < 0.5 ? 0 : (bearSlamLeapFrames.length > 1 ? 1 : 0);
+                            slamSprite = bearSlamLeapFrames[f];
+                        }
+                        double p = boss.getBearStateProgress();
+                        leapOffset = -4.0 * Config.BossConfig.BEAR_SLAM_LEAP_HEIGHT * p * (1.0 - p);
+                    }
+                    case SLAM_IMPACT -> {
+                        if (bearSlamImpactFrames != null && bearSlamImpactFrames.length > 0) {
+                            int f = boss.getBearStateProgress() < 0.4 ? 0 : (bearSlamImpactFrames.length > 1 ? 1 : 0);
+                            slamSprite = bearSlamImpactFrames[f];
+                        }
+                    }
+                    case SLAM_RECOVERY -> {
+                        slamSprite = bearSlamRecover;
+                        slamScale = 1.0 + Math.sin(boss.getBearStateTime() * 10.0) * 0.035;
+                    }
+                    default -> {}
+                }
+
+                if (slamSprite != null) {
+                    int sw = (int) Math.round(slamSprite.getWidth() * slamScale);
+                    int sh = (int) Math.round(slamSprite.getHeight() * slamScale);
+                    int dx = (int) Math.round(pos.x - sw * 0.5);
+                    int dy = (int) Math.round(pos.y - sh * 0.5 + leapOffset);
+
+                    if (flip) {
+                        g.drawImage(slamSprite, dx + sw, dy, -sw, sh, null);
+                    } else {
+                        g.drawImage(slamSprite, dx, dy, sw, sh, null);
+                    }
+                }
+            } else {
+                int row = 0;
+                int col = 0;
+                double drawScale = 1.0;
+
+                if (boss.getStunTimer() > 0.0) {
+                    row = 0;
+                    col = 0;
                 } else {
-                    g.drawImage(
-                            bearSprite,
-                            (int) Math.round(pos.x - BEAR_BAKED_HALF),
-                            (int) Math.round(pos.y - BEAR_BAKED_HALF),
-                            null
-                    );
+                    switch (boss.getBearState()) {
+                        case PATROL, CHASE -> {
+                            row = 0;
+                            col = boss.isBearMoving()
+                                    ? (((int) Math.floor(boss.getWalkAnimTimer() / BEAR_WALK_FRAME_TIME)) & 3)
+                                    : 0;
+                        }
+                        case WINDUP -> {
+                            row = 1;
+                            double p = boss.getBearStateProgress();
+                            if (p < 0.25) {
+                                col = 0;
+                            } else if (p < 0.55) {
+                                col = 1;
+                            } else {
+                                col = ((((int) Math.floor(boss.getBearStateTime() / BEAR_WINDUP_SHAKE_TIME)) & 1) == 0) ? 2 : 3;
+                            }
+                        }
+                        case LUNGE -> {
+                            row = 2;
+                            col = (boss.getBearStateProgress() < 0.35) ? 0 : 1;
+                        }
+                        case BITE -> {
+                            row = 2;
+                            col = (boss.getBearStateProgress() < 0.50) ? 2 : 3;
+                        }
+                        case RETREAT -> {
+                            row = 3;
+                            col = ((int) Math.floor(boss.getBearStateTime() / BEAR_RETREAT_FRAME_TIME)) & 3;
+                        }
+                        case RECOVER -> {
+                            row = 0;
+                            col = 0;
+                            drawScale = 1.0 + Math.sin(boss.getBearStateTime() * 14.0) * 0.035;
+                        }
+                        default -> {}
+                    }
+                }
+
+                BufferedImage[][][] sheetBank = enraged ? bearEnragedFrames : bearNormalFrames;
+                BufferedImage bearSprite = (sheetBank != null) ? sheetBank[row][col][dirIdx] : null;
+                if (bearSprite != null) {
+                    if (drawScale != 1.0) {
+                        int w = (int) Math.round(BEAR_BAKED_SIZE * drawScale);
+                        int h = (int) Math.round(BEAR_BAKED_SIZE * drawScale);
+                        g.drawImage(
+                                bearSprite,
+                                (int) Math.round(pos.x - w * 0.5),
+                                (int) Math.round(pos.y - h * 0.5),
+                                w, h, null
+                        );
+                    } else {
+                        g.drawImage(
+                                bearSprite,
+                                (int) Math.round(pos.x - BEAR_BAKED_HALF),
+                                (int) Math.round(pos.y - BEAR_BAKED_HALF),
+                                null
+                        );
+                    }
                 }
             }
 
@@ -6298,7 +6507,7 @@ public class LayeredRenderer {
 
             drawSnakeBossSegmentAndSkillDetails(g, camera, boss, segCount, totalPts, false, oldComp, oldStroke);
 
-            // 3. Đầu cự trăn
+            // 3. Đầu cự trăn / Sprite Boss Rắn thứ hai từ Sprite Sheet (image_13.png)
             double hWorldX = !segments.isEmpty() ? segments.get(0).x : boss.getX();
             double hWorldY = !segments.isEmpty() ? segments.get(0).y : boss.getY();
             double hAng = !segments.isEmpty() ? segments.get(0).angle : boss.getAngle();
@@ -6309,61 +6518,74 @@ public class LayeredRenderer {
                 drawBossRecoveryAura(g, hScreen.x, hScreen.y + breathY, boss, 36.0);
             }
 
-            AffineTransform oldXf = g.getTransform();
-            g.translate(hScreen.x, hScreen.y + breathY);
-            g.rotate(hAng);
+            BufferedImage snakeSprite = SnakeBossAnimations.getCurrentFrame(boss);
+            if (snakeSprite != null) {
+                int sw = snakeSprite.getWidth();
+                int sh = snakeSprite.getHeight();
+                // Hào quang độc tố tím khi cuồng nộ hoặc gầm tụ chiêu
+                if (enraged || sState == Boss.SnakeBossState.ROAR_WINDUP) {
+                    g.setColor(sState == Boss.SnakeBossState.ROAR_WINDUP ? COLOR_PYTHON_ROAR_GLOW
+                            : new Color(168, 85, 247, 90 + (int) (Math.sin(boss.getAnimTimer() * 7.0) * 35)));
+                    g.fillOval((int) Math.round(hScreen.x - sw / 2.0 - 8), (int) Math.round(hScreen.y + breathY - sh / 2.0 - 8), sw + 16, sh + 16);
+                }
+                g.drawImage(snakeSprite, (int) Math.round(hScreen.x - sw / 2.0), (int) Math.round(hScreen.y + breathY - sh / 2.0), null);
+            } else {
+                AffineTransform oldXf = g.getTransform();
+                g.translate(hScreen.x, hScreen.y + breathY);
+                g.rotate(hAng);
 
-            // Hào quang độc tố tím khi cuồng nộ hoặc gầm tụ chiêu
-            if (enraged || sState == Boss.SnakeBossState.ROAR_WINDUP) {
-                g.setColor(sState == Boss.SnakeBossState.ROAR_WINDUP ? COLOR_PYTHON_ROAR_GLOW
-                        : new Color(168, 85, 247, 90 + (int) (Math.sin(boss.getAnimTimer() * 7.0) * 35)));
-                g.fillOval(-30, -26, 60, 52);
+                // Hào quang độc tố tím khi cuồng nộ hoặc gầm tụ chiêu
+                if (enraged || sState == Boss.SnakeBossState.ROAR_WINDUP) {
+                    g.setColor(sState == Boss.SnakeBossState.ROAR_WINDUP ? COLOR_PYTHON_ROAR_GLOW
+                            : new Color(168, 85, 247, 90 + (int) (Math.sin(boss.getAnimTimer() * 7.0) * 35)));
+                    g.fillOval(-30, -26, 60, 52);
+                }
+
+                // Đầu mãng xà khổng lồ
+                g.setColor(new Color(59, 7, 100));
+                g.fillOval(-24, -18, 48, 36);
+
+                // Sóng âm gầm & họng tím rực khi ROAR_WINDUP
+                if (sState == Boss.SnakeBossState.ROAR_WINDUP && boss.getStunTimer() <= 0.0) {
+                    g.setColor(COLOR_PYTHON_ROAR_WAVE);
+                    g.fillOval(12, -10, 14, 20);
+                    double waveProg = (boss.getAnimTimer() * 3.5) % 1.0;
+                    int wr1 = 18 + (int) Math.round(waveProg * 28.0);
+                    int wr2 = 10 + (int) Math.round(((waveProg + 0.5) % 1.0) * 28.0);
+                    g.setStroke(STROKE_PLAIN_2_0);
+                    g.drawArc(18 - wr1 / 2, -wr1 / 2, wr1, wr1, -60, 120);
+                    g.drawArc(22 - wr2 / 2, -wr2 / 2, wr2, wr2, -55, 110);
+                    g.setStroke(oldStroke);
+                } else if (sState == Boss.SnakeBossState.VENOM_SPIT && boss.getStunTimer() <= 0.0) {
+                    double flare = Math.max(0.2, 1.0 - boss.getSnakeStateProgress());
+                    int fr = (int) Math.round(14.0 * flare + 6.0);
+                    g.setColor(COLOR_PYTHON_VENOM_FLARE);
+                    g.fillOval(22 - fr / 2, -fr / 2, fr, fr);
+                }
+
+                // Mắt rắn vàng hung bạo
+                g.setColor((sState == Boss.SnakeBossState.ROAR_WINDUP || enraged) ? new Color(239, 68, 68) : new Color(234, 179, 8));
+                g.fillOval(6, -12, 8, 6);
+                g.fillOval(6, 6, 8, 6);
+                g.setColor(Color.BLACK); // Con ngươi dọc
+                g.fillRect(10, -11, 2, 4);
+                g.fillRect(10, 7, 2, 4);
+
+                // Răng nanh sắc nhọn
+                g.setColor(Color.WHITE);
+                g.fillRect(20, -7, 4, 3);
+                g.fillRect(20, 4, 4, 3);
+
+                // Lưỡi chẻ đỏ thụt thò
+                if (Math.sin(boss.getAnimTimer() * 10.0) > 0.3) {
+                    g.setColor(new Color(239, 68, 68));
+                    g.drawLine(24, 0, 34, 0);
+                    g.drawLine(34, 0, 39, -4);
+                    g.drawLine(34, 0, 39, 4);
+                }
+
+                g.setTransform(oldXf);
             }
-
-            // Đầu mãng xà khổng lồ
-            g.setColor(new Color(59, 7, 100));
-            g.fillOval(-24, -18, 48, 36);
-
-            // Sóng âm gầm & họng tím rực khi ROAR_WINDUP
-            if (sState == Boss.SnakeBossState.ROAR_WINDUP && boss.getStunTimer() <= 0.0) {
-                g.setColor(COLOR_PYTHON_ROAR_WAVE);
-                g.fillOval(12, -10, 14, 20);
-                double waveProg = (boss.getAnimTimer() * 3.5) % 1.0;
-                int wr1 = 18 + (int) Math.round(waveProg * 28.0);
-                int wr2 = 10 + (int) Math.round(((waveProg + 0.5) % 1.0) * 28.0);
-                g.setStroke(STROKE_PLAIN_2_0);
-                g.drawArc(18 - wr1 / 2, -wr1 / 2, wr1, wr1, -60, 120);
-                g.drawArc(22 - wr2 / 2, -wr2 / 2, wr2, wr2, -55, 110);
-                g.setStroke(oldStroke);
-            } else if (sState == Boss.SnakeBossState.VENOM_SPIT && boss.getStunTimer() <= 0.0) {
-                double flare = Math.max(0.2, 1.0 - boss.getSnakeStateProgress());
-                int fr = (int) Math.round(14.0 * flare + 6.0);
-                g.setColor(COLOR_PYTHON_VENOM_FLARE);
-                g.fillOval(22 - fr / 2, -fr / 2, fr, fr);
-            }
-
-            // Mắt rắn vàng hung bạo
-            g.setColor((sState == Boss.SnakeBossState.ROAR_WINDUP || enraged) ? new Color(239, 68, 68) : new Color(234, 179, 8));
-            g.fillOval(6, -12, 8, 6);
-            g.fillOval(6, 6, 8, 6);
-            g.setColor(Color.BLACK); // Con ngươi dọc
-            g.fillRect(10, -11, 2, 4);
-            g.fillRect(10, 7, 2, 4);
-
-            // Răng nanh sắc nhọn
-            g.setColor(Color.WHITE);
-            g.fillRect(20, -7, 4, 3);
-            g.fillRect(20, 4, 4, 3);
-
-            // Lưỡi chẻ đỏ thụt thò
-            if (Math.sin(boss.getAnimTimer() * 10.0) > 0.3) {
-                g.setColor(new Color(239, 68, 68));
-                g.drawLine(24, 0, 34, 0);
-                g.drawLine(34, 0, 39, -4);
-                g.drawLine(34, 0, 39, 4);
-            }
-
-            g.setTransform(oldXf);
 
             // Hiệu ứng choáng (3 chấm tròn quay đều, fix lỗi thiếu stun ở Giant Python)
             if (boss.getStunTimer() > 0.0) {
@@ -6915,16 +7137,20 @@ public class LayeredRenderer {
             }
         }
 
-        // 3. Bướm bay lượn trên không
+        // 3. Bướm bay lượn trên không (Hoạt ảnh đập cánh đa cấp độ & Căn chỉnh điểm neo)
         for (Prey p : preys) {
-            if (p.isAlive() && p.getType() == Prey.Type.BUTTERFLY && camera.isVisible(p.getX(), p.getY(), 32)) {
+            if (p.isAlive() && p.getType() == Prey.Type.BUTTERFLY && camera.isVisible(p.getX(), p.getY(), 48)) {
                 Point2D.Double screen = camera.worldToScreen(p.getX(), p.getY());
-                BufferedImage bImg = AssetManager.getImage("butterfly");
+                BufferedImage bImg = PreyAnimations.getButterflyFrame(p.getVariant(), p.getFlapLevel(), p.isFacingRight());
                 if (bImg != null) {
-                    AssetManager.drawRotated(g, bImg, screen.x, screen.y, 24, 24, p.getAngle());
+                    int ax = PreyAnimations.getButterflyAnchorX(p.isFacingRight());
+                    int ay = PreyAnimations.getButterflyAnchorY();
+                    int drawX = (int) Math.round(screen.x - ax);
+                    int drawY = (int) Math.round(screen.y - ay - p.getLift());
+                    PreyAnimations.drawSpriteWithHitFlash(g, bImg, drawX, drawY, p.isHidden(), p.getStunTimer() > 0);
                 } else {
                     g.setColor(new Color(192, 132, 252));
-                    g.fillOval((int) screen.x - 6, (int) screen.y - 6, 12, 12);
+                    g.fillOval((int) screen.x - 6, (int) (screen.y - p.getLift()) - 6, 12, 12);
                 }
             }
         }
@@ -6935,12 +7161,49 @@ public class LayeredRenderer {
                 drawSeagull(g, camera, eagle, ambientTimer);
             } else {
                 Point2D.Double screen = camera.worldToScreen(eagle.getX(), eagle.getY());
-                BufferedImage eImg = AssetManager.getImage("eagle");
 
-                // Kích thước co giãn linh hoạt theo độ cao (Altitude): Khi bổ nhào xuống mặt đất, kích thước tăng lên
-                double altScale = Math.max(0.70, Math.min(1.35, 1.35 - (eagle.getAltitude() / 400.0) * 0.55));
-                int ew = (int) (76 * altScale);
-                int eh = (int) (58 * altScale);
+                // Chọn khung hình hoạt ảnh và hướng nhìn của Đại Bàng
+                BufferedImage eImg = null;
+                boolean facingRight = true;
+
+                if (eagle.getState() == Eagle.State.TELEGRAPH) {
+                    facingRight = Math.cos(eagle.getWingTimer() * 3.0) >= 0;
+                    int fIdx = (int) ((eagle.getWingTimer() * 7.0) % 6);
+                    eImg = EagleAnimations.getFlapFrame(fIdx, facingRight);
+                } else if (eagle.getState() == Eagle.State.SWOOP) {
+                    facingRight = true;
+                    if (eagle.getAltitude() > 30.0) {
+                        eImg = EagleAnimations.getDiveFrame(facingRight);
+                    } else {
+                        eImg = EagleAnimations.getStrikeFrame(facingRight);
+                    }
+                } else if (eagle.getState() == Eagle.State.ASCEND) {
+                    facingRight = eagle.getExitVx() >= 0;
+                    eImg = EagleAnimations.getAscendFrame(facingRight);
+                }
+
+                if (eImg == null) {
+                    eImg = AssetManager.getImage("eagle");
+                }
+
+                // Kích thước co giãn linh hoạt theo độ cao (Altitude):
+                // Khi ở trên trời (altitude >= 360, lúc rình rập TELEGRAPH hoặc khi bay vút lên trời ASCEND):
+                // Kích thước sải cánh được phóng to uy lực (~140-165px), khắc phục hoàn toàn tình trạng bị quá nhỏ.
+                // Khi bổ nhào xuống sát mặt đất (SWOOP, altitude -> 0): Phóng to lên 1.35x (~190-215px) tạo uy lực chấn động.
+                double altFactor = Math.max(0.0, Math.min(1.0, 1.0 - (eagle.getAltitude() / 360.0)));
+                double scale = Config.Ecosystem.EAGLE_SKY_SCALE + altFactor * (Config.Ecosystem.EAGLE_STRIKE_SCALE - Config.Ecosystem.EAGLE_SKY_SCALE);
+
+                int baseW, baseH;
+                if (eImg != null) {
+                    baseW = (eImg.getWidth() > 200) ? (int) Math.round(eImg.getWidth() * 0.58) : eImg.getWidth();
+                    baseH = (eImg.getHeight() > 110) ? (int) Math.round(eImg.getHeight() * 0.58) : eImg.getHeight();
+                } else {
+                    baseW = 140;
+                    baseH = 92;
+                }
+
+                int ew = (int) Math.round(baseW * scale);
+                int eh = (int) Math.round(baseH * scale);
 
                 if (eImg != null) {
                     AssetManager.drawCentered(g, eImg, screen.x, screen.y, ew, eh);
@@ -6952,8 +7215,9 @@ public class LayeredRenderer {
                 // Vệt khí động học khi lao xuống cực nhanh
                 if (eagle.getState() == Eagle.State.SWOOP) {
                     g.setColor(new Color(254, 240, 138, 180));
-                    g.drawLine((int) screen.x - 12, (int) screen.y - 35, (int) screen.x - 8, (int) screen.y - 8);
-                    g.drawLine((int) screen.x + 12, (int) screen.y - 35, (int) screen.x + 8, (int) screen.y - 8);
+                    int streakOff = Math.max(16, ew / 4);
+                    g.drawLine((int) screen.x - streakOff, (int) screen.y - eh / 2 - 10, (int) screen.x - streakOff / 2, (int) screen.y - 8);
+                    g.drawLine((int) screen.x + streakOff, (int) screen.y - eh / 2 - 10, (int) screen.x + streakOff / 2, (int) screen.y - 8);
                 }
             }
         }

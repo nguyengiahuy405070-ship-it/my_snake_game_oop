@@ -342,8 +342,11 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             Boss newBoss = world.createBossForStage(bType, player.getX(), player.getY());
             if (newBoss != null) {
                 bosses.add(newBoss);
+                String bossNotice = (newBoss.getType() == Boss.Type.GIANT_PYTHON)
+                        ? "Boss Rắn Thứ Hai Đã Xuất Hiện!"
+                        : "THÁCH THỨC BOSS CẤP " + lv + ": " + newBoss.getName() + " XUẤT HIỆN!";
                 texts.spawn(player.getX(), player.getY() - 52,
-                        "THÁCH THỨC BOSS CẤP " + lv + ": " + newBoss.getName() + " XUẤT HIỆN!",
+                        bossNotice,
                         new Color(250, 204, 21), 4.0, 20);
                 spawnedAny = true;
             }
@@ -639,7 +642,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             if (!prey.isAlive() || dist > Config.Ecosystem.DESPAWN_DIST) {
                 it.remove();
             } else {
-                prey.update(dt, world, allSnakesCache);
+                prey.update(dt, world, allSnakesCache, camera, particles);
             }
         }
         while (preys.size() < Config.Ecosystem.TARGET_PREY) {

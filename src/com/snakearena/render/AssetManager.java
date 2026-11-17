@@ -41,6 +41,11 @@ public class AssetManager {
         loadImage("snake_body_green", "snake_body_green.png");
         loadImage("crocodile", "crocodile.png");
 
+        PreyAnimations.init();
+        EagleAnimations.init();
+        FrogAnimations.init();
+        SnakeBossAnimations.init();
+
         initialized = true;
     }
 

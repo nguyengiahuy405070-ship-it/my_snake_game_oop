@@ -119,16 +119,26 @@ public class Eagle {
                     boolean hitAny = false;
                     for (Snake snake : snakes) {
                         if (!snake.isAlive()) continue;
-                        double dist = Math.hypot(snake.getX() - groundX, snake.getY() - groundY);
 
-                        if (dist < Config.Ecosystem.EAGLE_STRIKE_RADIUS) {
+                        // Tính khoảng cách tới đầu rắn hoặc bất kỳ đốt thân nào
+                        double minDist = Math.hypot(snake.getX() - groundX, snake.getY() - groundY);
+                        if (snake.getSegments() != null) {
+                            for (SnakeSegment seg : snake.getSegments()) {
+                                double dSeg = Math.hypot(seg.x - groundX, seg.y - groundY);
+                                if (dSeg < minDist) {
+                                    minDist = dSeg;
+                                }
+                            }
+                        }
+
+                        if (minDist < Config.Ecosystem.EAGLE_STRIKE_RADIUS) {
                             if (snake.isHidden()) {
                                 // Người chơi/Rắn ẩn nấp trong bụi cây -> Đại bàng vồ hụt!
                                 if (texts != null && snake.isPlayer()) {
                                     texts.spawn(snake.getX(), snake.getY() - 36, "[ẨN NẤP] TRỐN THOÁT THÀNH CÔNG!", new Color(134, 239, 172), 1.8, 16);
                                 }
                             } else {
-                                // Vồ trúng mục tiêu lộ diện!
+                                // Vồ trúng mục tiêu lộ diện: CHỈ GÂY SÁT THƯƠNG, TUYỆT ĐỐI KHÔNG QUẮP HAY NHẤC LÊN!
                                 if (snake.takeDamage(Config.Ecosystem.EAGLE_DAMAGE, camera)) {
                                     hitAny = true;
                                     if (texts != null) {
@@ -210,4 +220,7 @@ public class Eagle {
     public boolean isAlive() { return alive; }
     public double getWingTimer() { return wingTimer; }
     public int getStageId() { return stageId; }
+    public double getExitVx() { return exitVx; }
+    public double getExitVy() { return exitVy; }
+    public boolean isImpactDone() { return impactDone; }
 }
