@@ -1,6 +1,5 @@
 package com.snakearena.stage;
 
-import com.snakearena.core.Config;
 import com.snakearena.entity.Boss;
 import java.awt.Color;
 
@@ -14,17 +13,25 @@ public class VolcanoStage extends Stage {
 
     @Override public int getId() { return 3; }
     @Override public String getName() { return "Núi Lửa"; }
+    @Override public String getDescription() {
+        return "Vùng đất dung nham rực lửa và sào huyệt của Rồng Hư Không.";
+    }
+    @Override public String getDifficultyLabel() { return "Khó"; }
+    @Override public int getDifficultyStars() { return 3; }
+    @Override public String getObjectiveSummary() {
+        return "Sống sót qua dung nham & hạ Rồng Hư Không (Lv2+)";
+    }
     @Override public boolean isPlayable() { return false; }
 
     @Override public Boss.BiomeType getBiome() { return Boss.BiomeType.VOLCANO; }
-    @Override public Color getBackgroundColor() { return new Color(69, 26, 3); }   // TODO: chỉnh màu
+    @Override public Color getBackgroundColor() { return new Color(69, 26, 3); }
     @Override public Color getAccentColor() { return new Color(249, 115, 22); }
     @Override public boolean isWaterWorld() { return false; }
 
     @Override public int getInitialCrocodiles() { return 0; }
     @Override public int getTargetCrocodiles() { return 0; }
 
-    @Override public String getAerialWarning() { return "⚠ KẺ SĂN MỒI ĐANG KHÓA TỌA ĐỘ!"; }
+    @Override public String getAerialWarning() { return "⚠ THIÊN THẠCH ĐANG LAO XUỐNG!"; }
     @Override public Color getAerialWarningColor() { return new Color(239, 68, 68); }
 
     @Override public Boss.Type[] getBosses() {

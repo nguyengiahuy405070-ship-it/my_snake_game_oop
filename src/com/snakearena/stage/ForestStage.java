@@ -9,6 +9,14 @@ public class ForestStage extends Stage {
 
     @Override public int getId() { return 1; }
     @Override public String getName() { return "Thảo Nguyên"; }
+    @Override public String getDescription() {
+        return "Rừng xanh rộng lớn với hồ cá sấu và đại bàng săn mồi từ trên cao.";
+    }
+    @Override public String getDifficultyLabel() { return "Dễ"; }
+    @Override public int getDifficultyStars() { return 1; }
+    @Override public String getObjectiveSummary() {
+        return "Tiến hóa & hạ Gấu (Lv2) + Trăn Khổng Lồ (Lv3)";
+    }
 
     @Override public Boss.BiomeType getBiome() { return Boss.BiomeType.FOREST; }
     @Override public Color getBackgroundColor() { return new Color(47, 98, 62); }

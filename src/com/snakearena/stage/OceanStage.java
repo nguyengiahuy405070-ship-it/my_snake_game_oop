@@ -8,6 +8,14 @@ public class OceanStage extends Stage {
 
     @Override public int getId() { return 2; }
     @Override public String getName() { return "Đại Dương"; }
+    @Override public String getDescription() {
+        return "Thế giới nước sâu đầy hiểm nguy với hải âu vồ mồi và thủy quái.";
+    }
+    @Override public String getDifficultyLabel() { return "Trung bình"; }
+    @Override public int getDifficultyStars() { return 2; }
+    @Override public String getObjectiveSummary() {
+        return "Tiến hóa & hạ Bạch Tuộc (Lv2) + Vua Đầm Lầy (Lv3)";
+    }
 
     @Override public Boss.BiomeType getBiome() { return Boss.BiomeType.OCEAN; }
     @Override public Color getBackgroundColor() { return new Color(2, 132, 199); }
