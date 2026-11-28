@@ -4,6 +4,8 @@ import com.snakearena.core.Camera;
 import com.snakearena.core.Config;
 import com.snakearena.core.FastNoise;
 import com.snakearena.entity.Boss;
+import com.snakearena.stage.Stage;
+import com.snakearena.stage.StageRegistry;
 import java.util.*;
 
 /**
@@ -14,6 +16,7 @@ public class ChunkManager {
     private final Map<String, Chunk> chunks = new HashMap<>();
     private final FastNoise worldNoise;
     private final int stageId;
+    private final Stage stage;
 
     public ChunkManager() {
         this(1);
@@ -21,11 +24,17 @@ public class ChunkManager {
 
     public ChunkManager(int stageId) {
         this.stageId = stageId;
+        this.stage = StageRegistry.get(stageId);
         this.worldNoise = new FastNoise(Config.World.SEED + (stageId - 1) * 7919);
     }
 
     public int getStageId() {
         return stageId;
+    }
+
+    /** Đối tượng Stage (map) đang dùng cho thế giới này. */
+    public Stage getStage() {
+        return stage;
     }
 
     private String getChunkKey(int cx, int cy) {
@@ -256,19 +265,19 @@ public class ChunkManager {
     }
 
     public Boss.BiomeType getBiomeType() {
-        return Boss.getBiomeForStage(stageId);
+        return stage.getBiome();
     }
 
     public Boss.Type[] getAllowedBossTypes() {
-        return Boss.getBossesForStage(stageId);
+        return stage.getBosses();
     }
 
     public boolean canSpawnBoss(Boss.Type type) {
-        return Boss.isBossAllowedInStage(type, stageId);
+        return stage.isBossAllowed(type);
     }
 
     public Boss.Type getBossTypeForLevel(int level) {
-        return Boss.getBossForStageLevel(stageId, level);
+        return stage.getBossForLevel(level);
     }
 
     /**

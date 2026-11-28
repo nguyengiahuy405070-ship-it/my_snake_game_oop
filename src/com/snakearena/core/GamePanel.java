@@ -4,6 +4,8 @@ import com.snakearena.entity.*;
 import com.snakearena.render.FloatingTextManager;
 import com.snakearena.render.LayeredRenderer;
 import com.snakearena.render.ParticleSystem;
+import com.snakearena.stage.Stage;
+import com.snakearena.stage.StageRegistry;
 import com.snakearena.world.Chunk;
 import com.snakearena.world.ChunkManager;
 import com.snakearena.world.WorldProp;
@@ -81,6 +83,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
     private GameState gameState = GameState.MAIN_MENU;
     private int currentStage = 1;
+    private Stage stage = StageRegistry.get(1); // Màn đang chơi (đối tượng Stage)
     private boolean bearDefeated = false;
     private boolean pythonDefeated = false;
     private boolean octopusDefeated = false;
@@ -242,6 +245,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
     public void startStage(int stageId) {
         currentStage = stageId;
+        stage = StageRegistry.get(stageId);
         bearDefeated = false;
         pythonDefeated = false;
         octopusDefeated = false;
@@ -253,6 +257,16 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         isLevelUpSelecting = false;
         initGameWorld();
         gameState = GameState.PLAYING;
+    }
+
+    /** Tập các boss đã bị hạ gục trong màn hiện tại (để Stage kiểm tra điều kiện thắng). */
+    private java.util.Set<Boss.Type> getDefeatedBosses() {
+        java.util.Set<Boss.Type> defeated = java.util.EnumSet.noneOf(Boss.Type.class);
+        if (bearDefeated) defeated.add(Boss.Type.BEAR);
+        if (pythonDefeated) defeated.add(Boss.Type.GIANT_PYTHON);
+        if (octopusDefeated) defeated.add(Boss.Type.OCTOPUS);
+        if (swampKingDefeated) defeated.add(Boss.Type.SWAMP_KING);
+        return defeated;
     }
 
     private void initGame() {
@@ -298,7 +312,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         }
 
         // Khởi tạo cá sấu trong các đầm nước xung quanh (Màn 2 nhiều cá sấu hơn do đầm lầy mở rộng)
-        int initialCrocs = (currentStage == 2) ? 8 : Config.Ecosystem.TARGET_CROCODILES;
+        int initialCrocs = stage.getInitialCrocodiles();
         for (int i = 0; i < initialCrocs; i++) {
             spawnCrocodile(true);
         }
@@ -380,7 +394,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         }
 
         Prey prey = new Prey(px, py, type, foodVal, energyVal, speed, fleeR);
-        if (currentStage == 2) {
+        if (stage.isWaterWorld()) {
             prey.setWaterOnly(true);
             // Bơi hoàn toàn dưới nước: nếu chạm đất đảo, tìm tọa độ nước gần nhất
             if (!world.isInWater(px, py)) {
@@ -565,21 +579,14 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 SoundManager.playEvolve();
                 it.remove();
 
-                // Kiểm tra điều kiện Chiến Thắng Màn 1: Cả Gấu và Cự Trăn đều bị hạ
-                if (currentStage == 1 && bearDefeated && pythonDefeated) {
+                // Kiểm tra điều kiện Chiến Thắng: tất cả boss của màn đã bị hạ (do Stage quyết định)
+                if (stage.isCleared(getDefeatedBosses())) {
                     gameState = GameState.VICTORY;
                     SoundManager.playVictory();
-                    texts.spawn(player.getX(), player.getY() - 80, "★ CHIẾN THẮNG MÀN 1! BÁ CHỦ THẢO NGUYÊN! ★", new Color(250, 204, 21), 5.0, 24);
+                    Color victoryColor = stage.getAccentColor();
+                    texts.spawn(player.getX(), player.getY() - 80, stage.getVictoryMessage(), victoryColor, 5.0, 24);
                     for (int k = 0; k < 60; k++) {
-                        particles.spawnEvolutionAura(player.getX() + (Math.random() - 0.5) * 160, player.getY() + (Math.random() - 0.5) * 160, new Color(250, 204, 21));
-                    }
-                    return;
-                } else if (currentStage == 2 && octopusDefeated && swampKingDefeated) {
-                    gameState = GameState.VICTORY;
-                    SoundManager.playVictory();
-                    texts.spawn(player.getX(), player.getY() - 80, "★ CHIẾN THẮNG MÀN 2! BÁ CHỦ ĐẠI DƯƠNG XANH THẲM! ★", new Color(56, 189, 248), 5.0, 24);
-                    for (int k = 0; k < 60; k++) {
-                        particles.spawnEvolutionAura(player.getX() + (Math.random() - 0.5) * 160, player.getY() + (Math.random() - 0.5) * 160, new Color(56, 189, 248));
+                        particles.spawnEvolutionAura(player.getX() + (Math.random() - 0.5) * 160, player.getY() + (Math.random() - 0.5) * 160, victoryColor);
                     }
                     return;
                 }
@@ -626,7 +633,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 }
             }
         }
-        int targetCrocs = (currentStage == 2) ? 9 : Config.Ecosystem.TARGET_CROCODILES;
+        int targetCrocs = stage.getTargetCrocodiles();
         while (crocodiles.size() < targetCrocs) {
             spawnCrocodile(false);
         }
@@ -656,11 +663,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             double targetY = player.getY() + (Math.random() - 0.5) * 60.0;
             eagle = new Eagle(targetX, targetY, currentStage);
             eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
-            if (currentStage == 2) {
-                texts.spawn(player.getX(), player.getY() - 48, "⚠ HẢI ÂU ĐANG KHÓA TỌA ĐỘ VỒ MỒI!", new Color(56, 189, 248), 2.8, 16);
-            } else {
-                texts.spawn(player.getX(), player.getY() - 48, "⚠ ĐẠI BÀNG ĐANG KHÓA TỌA ĐỘ VỒ MỒI!", new Color(239, 68, 68), 2.8, 16);
-            }
+            texts.spawn(player.getX(), player.getY() - 48, stage.getAerialWarning(), stage.getAerialWarningColor(), 2.8, 16);
             SoundManager.playEagle();
         }
 
@@ -968,9 +971,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             camera.resize(logicWidth, logicHeight);
         }
 
-        Color naturalBgColor = (currentStage == 2)
-            ? new Color(2, 132, 199)
-            : new Color(47, 98, 62);
+        Color naturalBgColor = stage.getBackgroundColor();
 
         switch (gameState) {
             case MAIN_MENU -> {
