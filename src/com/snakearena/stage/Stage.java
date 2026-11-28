@@ -26,6 +26,18 @@ public abstract class Stage {
     /** Tên ngắn của màn, ví dụ "Thảo Nguyên". */
     public abstract String getName();
 
+    /** Mô tả ngắn gọn về đặc trưng của màn (hiện trên thẻ chọn map). */
+    public abstract String getDescription();
+
+    /** Nhãn độ khó, ví dụ: "Dễ", "Trung bình", "Khó". */
+    public abstract String getDifficultyLabel();
+
+    /** Số sao độ khó (1 đến 3) để UI vẽ biểu tượng sao. */
+    public abstract int getDifficultyStars();
+
+    /** Tóm tắt điều kiện thắng để người chơi biết mục tiêu ngay từ đầu. */
+    public abstract String getObjectiveSummary();
+
     /** Cho phép chọn ở màn hình chọn map hay chưa (map chưa xong thì trả về false). */
     public boolean isPlayable() {
         return true;
@@ -75,8 +87,38 @@ public abstract class Stage {
         return type != null && Boss.getBiomeForType(type) == getBiome();
     }
 
+    /** Tổng số boss cần hạ gục để qua màn. */
+    public int getTotalBossCount() {
+        return getBosses().length;
+    }
+
+    /** Đếm số boss của màn này đã bị hạ gục. */
+    public int getDefeatedBossCount(Set<Boss.Type> defeated) {
+        if (defeated == null) return 0;
+        int count = 0;
+        for (Boss.Type t : getBosses()) {
+            if (defeated.contains(t)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Tỷ lệ hoàn thành màn chơi từ 0.0 đến 1.0 (dùng để vẽ thanh tiến độ). */
+    public double getProgressRatio(Set<Boss.Type> defeated) {
+        int total = getTotalBossCount();
+        if (total == 0) return 1.0;
+        return (double) getDefeatedBossCount(defeated) / total;
+    }
+
+    /** Chuỗi hiển thị tiến độ ngắn gọn trên HUD, ví dụ: "Mục tiêu Boss: 1/2". */
+    public String getProgressText(Set<Boss.Type> defeated) {
+        return "Boss: " + getDefeatedBossCount(defeated) + "/" + getTotalBossCount();
+    }
+
     /** Thắng màn khi tất cả boss của màn đã bị hạ gục. */
     public boolean isCleared(Set<Boss.Type> defeated) {
+        if (defeated == null) return false;
         for (Boss.Type t : getBosses()) {
             if (!defeated.contains(t)) {
                 return false;
