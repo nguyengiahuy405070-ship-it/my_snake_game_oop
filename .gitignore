@@ -1,6 +1,8 @@
-.idea/
+*.class
 bin/
+out/
+.idea/
 *.iml
 *.zip
-*.class
-out/
+.DS_Store
+Thumbs.db
