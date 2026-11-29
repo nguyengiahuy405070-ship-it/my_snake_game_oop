@@ -26,8 +26,12 @@
     - Map 1 & 2: Nhạc nền riêng cho từng map (`Clip`), làm gọn HUD, thêm Minimap nhỏ.
     - Map 3: Nhạc nền map Núi lửa và âm thanh dung nham/thiên thạch.
 
-## 4. Luật bắt buộc cho AI (Antigravity) khi sửa code
-1. Luôn đọc `ARCHITECTURE.md` và `PLAN_AND_RULES.md` trước khi viết code.
-2. Chỉ sửa đúng các file nằm trong phạm vi yêu cầu của người dùng. Không tự ý refactor hay xóa code cũ đang chạy ổn.
-3. Không tự ý đổi tên class, package hoặc chữ ký hàm (method signature) đang được file khác gọi.
-4. Sau khi sửa xong phải đảm bảo project biên dịch không lỗi và giữ nguyên tính năng cũ.
+## 4. Luật bắt buộc cho AI & Thành viên (Chống đè code)
+1. **Bắt buộc đọc trước:** Luôn đọc `ARCHITECTURE.md` và `PLAN_AND_RULES.md` trước khi sửa code.
+2. **VÙNG ĐỎ (Cấm nhồi code mới):** Các file `LayeredRenderer.java`, `GamePanel.java`, `Chunk.java`, `Boss.java`, `Config.java` đang rất lớn.
+  - Mọi tính năng mới **BẮT BUỘC viết thành class/file mới** trong package tương ứng (`world/`, `render/`, `entity/`, `core/`).
+  - Trong các file Vùng Đỏ, chỉ được chèn tối đa **1–5 dòng gọi hàm** vào class mới đó.
+  - Tuyệt đối không tự ý format lại toàn bộ file (Reformat Code) hay sửa code ngoài phạm vi nhiệm vụ của mình.
+3. **Quy tắc thêm hằng số (`Config.java`):** Nếu cần thêm hằng số mới, chỉ thêm vào **cuối file** dưới comment ghi rõ tên phần (ví dụ `// === PHAN 2: DIA HINH ===`) để tránh đè dòng của người khác.
+4. **Quy tắc thêm ảnh/âm thanh:** Thống nhất chỉ thêm asset mới vào thư mục `src/assets/<ten_map_hoac_tinh_nang>/`, không copy trùng sang `assets/` ở thư mục gốc.
+5. **Kiểm tra trước khi đẩy:** Phải biên dịch không lỗi, chạy thử game không crash và chỉ commit đúng các file thuộc phần việc của mình.
