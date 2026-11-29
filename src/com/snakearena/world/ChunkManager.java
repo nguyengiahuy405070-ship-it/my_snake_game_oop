@@ -45,7 +45,7 @@ public class ChunkManager {
         String key = getChunkKey(cx, cy);
         Chunk chunk = chunks.get(key);
         if (chunk == null) {
-            chunk = new Chunk(cx, cy, worldNoise, stageId);
+            chunk = new Chunk(cx, cy, worldNoise, stage);
             chunks.put(key, chunk);
         }
         return chunk;
@@ -106,9 +106,9 @@ public class ChunkManager {
                 Chunk chunk = chunks.get(getChunkKey(cx + dx, cy + dy));
                 if (chunk == null) continue;
 
-                // 1. Kiểm tra va chạm với vật thể Wall
+                // 1. Kiểm tra va chạm với vật thể Wall & Đá chắn núi lửa (VOLCANIC_ROCK)
                 for (WorldProp prop : chunk.getProps()) {
-                    if (prop.getType() != WorldProp.Type.WALL) continue;
+                    if (prop.getType() != WorldProp.Type.WALL && prop.getType() != WorldProp.Type.VOLCANIC_ROCK) continue;
 
                     double dist = Math.hypot(x - prop.getX(), y - prop.getY());
                     if (dist < radius + prop.getRadius()) {
@@ -233,9 +233,14 @@ public class ChunkManager {
                     }
                 }
 
-                // 2. Kiểm tra Vật thể Bush (Stage 2 san hô/tảo) hoặc Hang Động (CAVE)
+                // 2. Kiểm tra Vật thể Bush (Stage 2 san hô/tảo), Bụi rậm che phủ (COVER_BUSH) hoặc Hang Động (CAVE)
                 for (WorldProp prop : chunk.getProps()) {
-                    if (prop.getType() == WorldProp.Type.BUSH || prop.getType() == WorldProp.Type.CAVE) {
+                    if (prop.getType() == WorldProp.Type.COVER_BUSH) {
+                        double dist = Math.hypot(x - prop.getX(), y - prop.getY());
+                        if (dist <= prop.getRadius()) {
+                            return true;
+                        }
+                    } else if (prop.getType() == WorldProp.Type.BUSH || prop.getType() == WorldProp.Type.CAVE) {
                         double dist = Math.hypot(x - prop.getX(), y - prop.getY());
                         if (dist < prop.getRadius() + 12.0) {
                             return true;
@@ -247,8 +252,46 @@ public class ChunkManager {
         return false;
     }
 
+    /**
+     * Tra cứu vùng dòng chảy biển (CurrentZone) tại tọa độ thế giới (x, y) trên Stage 2.
+     */
+    public CurrentZone getCurrentZoneAt(double x, double y) {
+        if (!stage.hasCurrentZones()) return null;
+
+        int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
+        int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
+
+        CurrentZone found = null;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                Chunk chunk = chunks.get(getChunkKey(cx + dx, cy + dy));
+                if (chunk == null) continue;
+
+                // Nếu điểm nằm trong lõi/vùng rạn san hô từ chunk lân cận tràn sang -> không áp dụng dòng chảy
+                for (CoralReef reef : chunk.getCoralReefs()) {
+                    if (reef.isCollidingWithCore(x, y, 24.0) || reef.isInsideHidingZone(x, y)) {
+                        return null;
+                    }
+                }
+
+                if (found == null) {
+                    for (CurrentZone zone : chunk.getCurrentZones()) {
+                        if (zone.contains(x, y)) {
+                            found = zone;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
     public boolean isInWater(double x, double y) {
-        if (stageId == 2) {
+        if (!stage.isWaterWorld() && !stage.hasLakes()) {
+            return false;
+        }
+        if (stage.isWaterWorld()) {
             // Đại dương bao la: Nước chiếm ~85-90%, chỉ trừ các đảo san hô
             double nBiome = worldNoise.noise2D(x * 0.0012, y * 0.0012);
             double nDetail = worldNoise.noise2D(x * 0.012, y * 0.012);
@@ -258,6 +301,14 @@ public class ChunkManager {
         double nBiome = worldNoise.noise2D(x * 0.0015, y * 0.0015);
         double nDetail = worldNoise.noise2D(x * 0.015, y * 0.015);
         return nBiome > Config.World.WATER_THRESHOLD && nDetail > 0.40;
+    }
+
+    /**
+     * Kiểm tra tọa độ (x, y) có đang nằm trên vũng/dải dung nham ở Map 3 (VolcanoStage) hay không.
+     */
+    public boolean isOnLava(double x, double y) {
+        if (!stage.hasLava()) return false;
+        return Chunk.isLavaAt(x, y, worldNoise);
     }
 
     public FastNoise getWorldNoise() {
@@ -278,6 +329,14 @@ public class ChunkManager {
 
     public Boss.Type getBossTypeForLevel(int level) {
         return stage.getBossForLevel(level);
+    }
+
+    /**
+     * Kiểm tra tọa độ (x, y) với bán kính radius có an toàn để sinh vật xuất hiện hay không
+     * (không va chạm vật cản cứng và không nằm trên dung nham).
+     */
+    public boolean isSafeGround(double x, double y, double radius) {
+        return !checkCollision(x, y, radius).collided && !isOnLava(x, y);
     }
 
     /**
@@ -308,7 +367,7 @@ public class ChunkManager {
                 }
 
                 boolean water = isInWater(candX, candY);
-                if (stageId == 2) {
+                if (stage.isWaterWorld()) {
                     if (water) {
                         return new double[]{ candX, candY };
                     }

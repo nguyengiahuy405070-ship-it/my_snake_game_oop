@@ -66,12 +66,16 @@ public class Eagle {
             case TELEGRAPH -> {
                 timer -= dt;
 
-                // Trong giai đoạn rình rập chưa khóa (còn hơn 0.9s), bóng bám theo Người chơi
+                // Trong giai đoạn rình rập chưa khóa (còn hơn 0.9s), bóng bám theo Người chơi (nếu không ẩn nấp trong bụi từ xa)
                 if (timer > Config.Ecosystem.EAGLE_LOCK_TIME) {
                     if (player != null && player.isAlive()) {
-                        // Lerp nhẹ nhàng bóng theo người chơi
-                        groundX += (player.getX() - groundX) * 0.08;
-                        groundY += (player.getY() - groundY) * 0.08;
+                        double distToPlayer = Math.hypot(player.getX() - groundX, player.getY() - groundY);
+                        boolean playerHidden = player.isHiddenInBush() || player.isHidden();
+                        if (!playerHidden || distToPlayer <= Config.Ecosystem.BUSH_CLOSE_DETECT_RADIUS) {
+                            // Lerp nhẹ nhàng bóng theo người chơi khi lộ diện hoặc đã tiến sát bụi
+                            groundX += (player.getX() - groundX) * 0.08;
+                            groundY += (player.getY() - groundY) * 0.08;
+                        }
                     }
                     locked = false;
                 } else {

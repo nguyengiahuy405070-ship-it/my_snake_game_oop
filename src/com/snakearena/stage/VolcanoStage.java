@@ -27,6 +27,7 @@ public class VolcanoStage extends Stage {
     @Override public Color getBackgroundColor() { return new Color(69, 26, 3); }
     @Override public Color getAccentColor() { return new Color(249, 115, 22); }
     @Override public boolean isWaterWorld() { return false; }
+    @Override public boolean hasLava() { return true; }
 
     @Override public int getInitialCrocodiles() { return 0; }
     @Override public int getTargetCrocodiles() { return 0; }

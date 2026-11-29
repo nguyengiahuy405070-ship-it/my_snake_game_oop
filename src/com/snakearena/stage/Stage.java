@@ -57,6 +57,26 @@ public abstract class Stage {
     /** true nếu cả màn là thế giới nước (con mồi chỉ bơi dưới nước). */
     public abstract boolean isWaterWorld();
 
+    /** true nếu màn có hồ nước xen kẽ đất liền (ví dụ Map 1). */
+    public boolean hasLakes() {
+        return false;
+    }
+
+    /** true nếu màn có bụi rậm lớn che tầm nhìn (COVER_BUSH). */
+    public boolean hasCoverBushes() {
+        return false;
+    }
+
+    /** true nếu màn có vùng dòng chảy (CurrentZone). */
+    public boolean hasCurrentZones() {
+        return false;
+    }
+
+    /** true nếu màn có vũng/dải dung nham (VolcanoStage). */
+    public boolean hasLava() {
+        return false;
+    }
+
     // ===== Sinh vật =====
 
     /** Số cá sấu có mặt lúc bắt đầu màn. */

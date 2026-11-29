@@ -55,10 +55,14 @@ public class Snake {
     protected double poisonTimer = 0.0;
     protected double poisonTickTimer = 0.0;
     protected int poisonDmgPerTick = 0;
+    protected double lavaTickTimer = 0.0;
+    protected double burnFlashTimer = 0.0;
+    protected boolean burning = false;
 
     protected double slitherTime = 0.0;
     protected double invulnerableTimer = 0.0;
     protected boolean hidden = false;
+    protected boolean isHiddenInBush = false;
     protected boolean inWater = false;
     protected boolean alive = true;
     protected boolean expAwarded = false;
@@ -95,12 +99,19 @@ public class Snake {
         if (invulnerableTimer > 0) {
             invulnerableTimer -= dt;
         }
+        if (burnFlashTimer > 0) {
+            burnFlashTimer -= dt;
+            if (burnFlashTimer <= 0) {
+                burning = false;
+            }
+        }
         if (healDelayTimer > 0) {
             healDelayTimer -= dt;
         }
 
         // 1. Kiểm tra trạng thái môi trường (Bụi rậm / Hang đá ngụy trang & Hồ nước)
         hidden = world.isInsideBush(x, y);
+        isHiddenInBush = hidden;
         inWater = world.isInWater(x, y);
 
         // Hồi phục HP liên tục theo dt (bộ đệm healBuffer mượt, không nhảy giật theo giây)
@@ -213,10 +224,21 @@ public class Snake {
             angle += Math.signum(diff) * turnStep;
         }
 
-        // 4. Di chuyển đầu rắn
-        double moveDist = speed * dt;
-        double nextX = x + Math.cos(angle) * moveDist;
-        double nextY = y + Math.sin(angle) * moveDist;
+        // 4. Di chuyển đầu rắn (tích hợp dòng chảy biển nếu có)
+        double currentMult = 1.0;
+        double currentPushX = 0.0;
+        double currentPushY = 0.0;
+        com.snakearena.world.CurrentZone zone = world.getCurrentZoneAt(x, y);
+        if (zone != null) {
+            currentMult = zone.getSpeedMultiplier();
+            double pushSpeed = (currentMult >= 1.0) ? 45.0 : 25.0;
+            currentPushX = zone.getDx() * pushSpeed * dt;
+            currentPushY = zone.getDy() * pushSpeed * dt;
+        }
+
+        double moveDist = speed * currentMult * dt;
+        double nextX = x + Math.cos(angle) * moveDist + currentPushX;
+        double nextY = y + Math.sin(angle) * moveDist + currentPushY;
 
         // Kiểm tra va chạm với cây cối hoặc khối đá
         ChunkManager.CollisionResult hit = world.checkCollision(nextX, nextY, 10.0);
@@ -391,6 +413,22 @@ public class Snake {
         return true;
     }
 
+    /**
+     * Sát thương môi trường (như dung nham) không kích hoạt miễn nhiễm 1.2s.
+     */
+    public boolean takeEnvironmentalDamage(int dmg) {
+        if (!alive) return false;
+        if (isPlayer && evolutionLevel >= 3) {
+            dmg = Math.max(1, (int) Math.round(dmg * (1.0 - Config.SnakeConfig.THICK_SKIN_REDUCTION)));
+        }
+        health = Math.max(0, health - dmg);
+        healDelayTimer = Config.SnakeConfig.HEAL_DELAY_AFTER_HIT;
+        if (health <= 0) {
+            alive = false;
+        }
+        return true;
+    }
+
     public boolean useMana(double amount) {
         if (mana >= amount) {
             mana -= amount;
@@ -450,6 +488,18 @@ public class Snake {
     public double getInvulnerableTimer() { return invulnerableTimer; }
     public boolean isHidden() { return hidden; }
     public void setHidden(boolean hidden) { this.hidden = hidden; }
+    public boolean isHiddenInBush() { return isHiddenInBush; }
+    public void setHiddenInBush(boolean hiddenInBush) { this.isHiddenInBush = hiddenInBush; }
+
+    public boolean isBurning() { return burning; }
+    public void setBurning(boolean burning) { this.burning = burning; }
+    public double getBurnFlashTimer() { return burnFlashTimer; }
+    public void triggerBurnFlash() {
+        this.burning = true;
+        this.burnFlashTimer = Config.Environment.LAVA_BURN_FLASH_DURATION;
+    }
+    public double getLavaTickTimer() { return lavaTickTimer; }
+    public void setLavaTickTimer(double lavaTickTimer) { this.lavaTickTimer = lavaTickTimer; }
     public boolean isInWater() { return inWater; }
     public void setInWater(boolean inWater) { this.inWater = inWater; }
     public void setSlitherTime(double t) { this.slitherTime = t; }

@@ -1005,15 +1005,23 @@ public class LayeredRenderer {
             g2d.drawImage(chunk.getCachedImage(), (int) Math.round(screen.x), (int) Math.round(screen.y), null);
         }
 
+        Stage stage = StageRegistry.get(stageId);
+
         // ==========================================
         // LỚP 1.5: MẶT NƯỚC CHUYỂN ĐỘNG & BỌT BỜ BIỂN (Dynamic Caustics & Shoreline Foam)
         // ==========================================
         renderWaterSurfaceAndFoam(g2d, viewW, viewH, camera, activeChunks, ambientTimer, stageId);
+        if (stage.hasLava()) {
+            renderLavaPools(g2d, camera, activeChunks, ambientTimer);
+        }
 
         // ==========================================
         // LỚP 1.8: GỢN NƯỚC QUANH RẮN KHI BƠI (Swimming Water Ripples)
         // ==========================================
         renderWaterRipples(g2d, camera, stageId);
+        if (stage.hasCurrentZones()) {
+            renderCurrentZones(g2d, camera, activeChunks, ambientTimer);
+        }
 
         // ==========================================
         // LỚP 2.5: ĐÀN CÁ HẬU CẢNH BIỂN SÂU (Map 2 Background Fish Schools)
@@ -1037,6 +1045,13 @@ public class LayeredRenderer {
         renderYSorted(g2d, camera, activeChunks, player, aiSnakes, bosses, preys, crocodiles, stageId);
         bearWindupTelegraphDrawn = false;
         snakeWindupTelegraphDrawn = false;
+
+        // ==========================================
+        // LỚP 4.1: BỤI RẬM CHE TẦM NHÌN TRÊN CÙNG (Map 1 COVER_BUSH - Sau PlayerSnake & AISnake)
+        // ==========================================
+        if (stage.hasCoverBushes()) {
+            renderCoverBushesTopLayer(g2d, camera, activeChunks, player, ambientTimer);
+        }
 
         // ==========================================
         // LỚP 4.2: SINH VẬT RẶNG SAN HÔ (Map 2 Reef Fish & Crevice Bubbles)
@@ -1149,7 +1164,7 @@ public class LayeredRenderer {
                     int sh = Math.max(4, Math.round(sw * SHADOW_HEIGHT_RATIO));
                     Point2D.Double pos = camera.worldToScreen(p.getX() + offX, p.getY() + 4 + offY);
                     drawCachedShadow(g, pos.x, pos.y, sw, sh, isWater);
-                } else if (p.getType() == WorldProp.Type.WALL) {
+                } else if (p.getType() == WorldProp.Type.WALL || p.getType() == WorldProp.Type.VOLCANIC_ROCK) {
                     int footW = (int) (pw * 0.80);
                     int sw = Math.round(footW * SHADOW_WIDTH_RATIO);
                     int sh = Math.max(4, Math.round(sw * SHADOW_HEIGHT_RATIO));
@@ -1366,6 +1381,7 @@ public class LayeredRenderer {
         // 1. Thêm Props (Cây, Bụi, Đá, Hang, Bẫy, Tường) sắp xếp theo y của chân (điểm tiếp đất của sprite)
         for (Chunk c : chunks) {
             for (WorldProp p : c.getProps()) {
+                if (p.getType() == WorldProp.Type.COVER_BUSH) continue;
                 if (!camera.isVisible(p.getX(), p.getY(), 64)) continue;
                 double footY;
                 if (p.getType() == WorldProp.Type.TREE) {
@@ -1378,7 +1394,7 @@ public class LayeredRenderer {
                     footY = p.getY() + p.getHeight() * 0.35;
                 } else if (p.getType() == WorldProp.Type.TRAP) {
                     footY = p.getY() + 4;
-                } else if (p.getType() == WorldProp.Type.WALL) {
+                } else if (p.getType() == WorldProp.Type.WALL || p.getType() == WorldProp.Type.VOLCANIC_ROCK) {
                     footY = p.getY() + p.getHeight() * 0.35;
                 } else {
                     footY = p.getY() + p.getHeight() * 0.30;
@@ -1520,6 +1536,7 @@ public class LayeredRenderer {
                 }
             }
             case WALL -> drawWall(g, pos.x, pos.y, prop.getWidth(), prop.getHeight());
+            case VOLCANIC_ROCK -> drawVolcanicRock(g, pos.x, pos.y, prop.getWidth(), prop.getHeight(), prop.getVariant());
             case BUSH -> {
                 double swayPhase = prop.getX() * 0.04 + prop.getY() * 0.06;
                 if (stageId == 2) {
@@ -2083,6 +2100,12 @@ public class LayeredRenderer {
         Color borderColor     = inWater ? SNAKE_OUTLINE_WATER[category] : SNAKE_OUTLINE_LAND[category];
         Color bodyColor       = inWater ? SNAKE_BASE_COLOR_WATER[category] : SNAKE_BASE_COLOR[category];
         Color highlightColor  = inWater ? SNAKE_HIGHLIGHT_COLOR_WATER[category] : SNAKE_HIGHLIGHT_COLOR[category];
+
+        if (snake.isBurning() && (System.currentTimeMillis() / 90) % 2 == 0) {
+            borderColor    = new Color(127, 29, 29);
+            bodyColor      = new Color(239, 68, 68);
+            highlightColor = new Color(254, 202, 202);
+        }
 
         Stroke oldStroke = g.getStroke();
 
@@ -3834,6 +3857,183 @@ public class LayeredRenderer {
         g.fillRect((int) cx - 17, baseY, 3, 1);
 
         g.setComposite(oldComp);
+    }
+
+    private static final AlphaComposite COMPOSITE_COVER_BUSH_INSIDE = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.85f);
+    private static final AlphaComposite COMPOSITE_COVER_BUSH_OUTSIDE = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f);
+
+    /**
+     * Vẽ các bụi rậm lớn che tầm nhìn (COVER_BUSH) ở layer trên cùng (sau khi đã vẽ PlayerSnake và AISnake).
+     * Chỉ làm mờ nhẹ (0.85f) đúng bụi cây mà đầu rắn người chơi đang ở bên trong để người chơi vẫn định hướng được.
+     */
+    private void renderCoverBushesTopLayer(Graphics2D g, Camera camera, List<Chunk> chunks,
+                                           PlayerSnake player, double time) {
+        initPropSprites();
+        VegetationManager.init();
+        Composite oldComp = g.getComposite();
+
+        for (Chunk c : chunks) {
+            for (WorldProp prop : c.getProps()) {
+                if (prop.getType() != WorldProp.Type.COVER_BUSH) continue;
+                if (!camera.isVisible(prop.getX(), prop.getY(), prop.getWidth())) continue;
+
+                int variant = Math.abs(prop.getVariant()) % 3;
+                BufferedImage img = switch (variant) {
+                    case 1 -> VegetationManager.getSprite(VegetationManager.SPRITE_BUSH_DOME, false);
+                    case 2 -> VegetationManager.getSprite(VegetationManager.SPRITE_BUSH_YELLOW, false);
+                    default -> AssetManager.getImage("bush");
+                };
+                if (img == null) img = AssetManager.getImage("bush");
+                if (img == null) img = cachedBushVariants[0];
+                if (img == null) continue;
+
+                Point2D.Double pos = camera.worldToScreen(prop.getX(), prop.getY());
+                boolean playerInside = (player != null)
+                        && Math.hypot(player.getX() - prop.getX(), player.getY() - prop.getY()) <= prop.getRadius();
+
+                g.setComposite(playerInside ? COMPOSITE_COVER_BUSH_INSIDE : COMPOSITE_COVER_BUSH_OUTSIDE);
+
+                double swayPhase = prop.getX() * 0.04 + prop.getY() * 0.06;
+                drawSwayingSprite(g, img, pos.x, pos.y, prop.getWidth(), prop.getHeight(), swayPhase, time);
+            }
+        }
+
+        g.setComposite(oldComp);
+    }
+
+    /**
+     * Vẽ hiệu ứng trực quan cho các vùng dòng chảy (CurrentZone) trên bản đồ biển (Stage 2):
+     * - Dòng tăng tốc: xanh lam sáng, vệt trôi nhanh + mũi tên chỉ hướng rõ rệt.
+     * - Dòng giảm tốc / xoáy: xanh ngọc sẫm / hổ phách nhạt, nhịp chậm hơn để người chơi kịp phản xạ.
+     */
+    private void renderCurrentZones(Graphics2D g, Camera camera, List<Chunk> chunks, double time) {
+        Composite oldComp = g.getComposite();
+        Stroke oldStroke = g.getStroke();
+
+        g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        Color fastColor = new Color(186, 230, 253, 120);
+        Color slowColor = new Color(251, 146, 60, 105);
+
+        for (Chunk c : chunks) {
+            for (com.snakearena.world.CurrentZone zone : c.getCurrentZones()) {
+                double cx = zone.getX() + zone.getWidth() * 0.5;
+                double cy = zone.getY() + zone.getHeight() * 0.5;
+                if (!camera.isVisible(cx, cy, zone.getWidth())) continue;
+
+                boolean isFast = zone.getSpeedMultiplier() >= 1.0f;
+                g.setColor(isFast ? fastColor : slowColor);
+
+                double dx = zone.getDx();
+                double dy = zone.getDy();
+                double perpX = -dy;
+                double perpY = dx;
+                double flowSpeed = isFast ? 58.0 : 20.0;
+
+                // Vẽ 4 vệt dòng chảy + đầu mũi tên mờ di chuyển theo hướng (dx, dy)
+                for (int i = 0; i < 4; i++) {
+                    double seedOffset = (i - 1.5) * 26.0;
+                    double phase = ((time * flowSpeed + i * 28.0) % 96.0) - 48.0;
+                    double wx = cx + dx * phase + perpX * seedOffset;
+                    double wy = cy + dy * phase + perpY * seedOffset;
+
+                    Point2D.Double p1 = camera.worldToScreen(wx - dx * 13.0, wy - dy * 13.0);
+                    Point2D.Double p2 = camera.worldToScreen(wx + dx * 13.0, wy + dy * 13.0);
+                    g.drawLine((int) p1.x, (int) p1.y, (int) p2.x, (int) p2.y);
+
+                    // Đầu mũi tên nhỏ chỉ hướng chảy
+                    double tipX = p2.x;
+                    double tipY = p2.y;
+                    double backX = tipX - dx * 6.0;
+                    double backY = tipY - dy * 6.0;
+                    g.drawLine((int) tipX, (int) tipY, (int) (backX + perpX * 4.0), (int) (backY + perpY * 4.0));
+                    g.drawLine((int) tipX, (int) tipY, (int) (backX - perpX * 4.0), (int) (backY - perpY * 4.0));
+                }
+            }
+        }
+
+        g.setStroke(oldStroke);
+        g.setComposite(oldComp);
+    }
+
+    /**
+     * Vẽ các vũng/dải dung nham (LavaTileRun) trên Map 3 (VolcanoStage):
+     * - Viền đá cháy sém bên ngoài.
+     * - Lõi cam-đỏ dao động độ sáng nhẹ theo thời gian (Math.sin) tạo hiệu ứng dung nham sôi.
+     */
+    private void renderLavaPools(Graphics2D g, Camera camera, List<Chunk> chunks, double time) {
+        Color scorchedRim = new Color(46, 18, 12, 225);
+        Color lavaBase = new Color(220, 38, 38);
+
+        for (Chunk chunk : chunks) {
+            if (!chunk.hasLava()) continue;
+            double cwx = chunk.getWorldX();
+            double cwy = chunk.getWorldY();
+            if (!camera.isVisible(cwx + chunk.getSize() * 0.5, cwy + chunk.getSize() * 0.5, chunk.getSize())) {
+                continue;
+            }
+
+            List<Chunk.LavaTileRun> runs = chunk.getLavaRuns();
+            // Lớp 1: Viền đá cháy sém bên ngoài
+            g.setColor(scorchedRim);
+            for (int i = 0; i < runs.size(); i++) {
+                Chunk.LavaTileRun run = runs.get(i);
+                Point2D.Double scr = camera.worldToScreen(cwx + run.rx, cwy + run.ry);
+                g.fillRect((int) Math.round(scr.x) - 3, (int) Math.round(scr.y) - 3, run.rw + 6, run.rh + 6);
+            }
+
+            // Lớp 2: Lõi dung nham cam-đỏ sôi dao động theo thời gian
+            for (int i = 0; i < runs.size(); i++) {
+                Chunk.LavaTileRun run = runs.get(i);
+                double wx = cwx + run.rx;
+                double wy = cwy + run.ry;
+                Point2D.Double scr = camera.worldToScreen(wx, wy);
+                int sx = (int) Math.round(scr.x);
+                int sy = (int) Math.round(scr.y);
+
+                double pulse = 0.5 + 0.5 * Math.sin(time * 3.2 + (wx + wy) * 0.025);
+                int green = 58 + (int) Math.round(pulse * 78.0);
+                g.setColor(new Color(242, green, 16));
+                g.fillRect(sx, sy, run.rw, run.rh);
+
+                // Điểm sáng lõi vàng rực ở trung tâm dải rộng
+                if (run.rw >= 16) {
+                    int coreAlpha = 85 + (int) Math.round(pulse * 110.0);
+                    g.setColor(new Color(253, 224, 71, coreAlpha));
+                    g.fillRect(sx + 3, sy + 2, run.rw - 6, Math.max(2, run.rh - 4));
+                }
+            }
+            g.setColor(lavaBase);
+        }
+    }
+
+    /**
+     * Vẽ đá chắn núi lửa (VOLCANIC_ROCK) kèm khe nứt dung nham phát sáng nhẹ.
+     */
+    private void drawVolcanicRock(Graphics2D g, double cx, double cy, int w, int h, int variant) {
+        BufferedImage stoneImg = AssetManager.getImage("stone_block");
+        int x0 = (int) Math.round(cx - w * 0.5);
+        int y0 = (int) Math.round(cy - h * 0.5);
+
+        if (stoneImg != null) {
+            g.drawImage(stoneImg, x0, y0, w, h, null);
+            // Phủ lớp bazan tối màu để hòa hợp với nền núi lửa
+            g.setColor(new Color(24, 16, 20, 115));
+            g.fillRoundRect(x0 + 2, y0 + 2, w - 4, h - 4, 10, 10);
+        } else {
+            g.setColor(new Color(41, 37, 42));
+            g.fillRoundRect(x0, y0, w, h, 14, 14);
+            g.setColor(new Color(68, 60, 68));
+            g.fillRoundRect(x0 + 4, y0 + 3, w - 10, h - 10, 10, 10);
+        }
+
+        // Khe nứt phát sáng dung nham trên đá núi lửa
+        Stroke oldStroke = g.getStroke();
+        g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(249, 115, 22, 175));
+        int ox = (variant % 2 == 0) ? -4 : 4;
+        g.drawLine((int) cx + ox - 8, (int) cy - 4, (int) cx + ox, (int) cy + 2);
+        g.drawLine((int) cx + ox, (int) cy + 2, (int) cx + ox + 9, (int) cy + 7);
+        g.setStroke(oldStroke);
     }
 
     // =========================================================================

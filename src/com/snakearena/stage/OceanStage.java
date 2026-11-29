@@ -21,6 +21,7 @@ public class OceanStage extends Stage {
     @Override public Color getBackgroundColor() { return new Color(2, 132, 199); }
     @Override public Color getAccentColor() { return new Color(56, 189, 248); }
     @Override public boolean isWaterWorld() { return true; }
+    @Override public boolean hasCurrentZones() { return true; }
 
     @Override public int getInitialCrocodiles() { return 8; }
     @Override public int getTargetCrocodiles() { return 9; }

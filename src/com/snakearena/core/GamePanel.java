@@ -459,6 +459,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
         // 2. Cập nhật rắn người chơi
         player.update(dt, world, particles);
+        applyLavaHazard(player, dt, true);
 
         // 2.1. Kiểm tra dịch chuyển xuyên hang đá (Ngẫu nhiên xuyên qua 1 hang khác)
         if (player.getCaveCooldown() <= 0) {
@@ -511,6 +512,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 it.remove();
             } else {
                 ai.updateAI(dt, world, preys, player, particles);
+                applyLavaHazard(ai, dt, false);
             }
         }
         while (aiSnakes.size() < Config.Ecosystem.TARGET_AI) {
@@ -742,6 +744,12 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             PoisonBolt bolt = it.next();
             bolt.update(dt, particles);
             if (!bolt.isAlive()) {
+                it.remove();
+                continue;
+            }
+            // Đạn bị chặn bởi tường đá / đá chắn núi lửa (VOLCANIC_ROCK) / lõi rạn san hô
+            if (world.checkCollision(bolt.getX(), bolt.getY(), 8.0).collided) {
+                if (particles != null) particles.spawnPoisonSplash(bolt.getX(), bolt.getY());
                 it.remove();
                 continue;
             }
@@ -1301,4 +1309,32 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     @Override public void mouseClicked(MouseEvent e) {}
     @Override public void mouseEntered(MouseEvent e) {}
     @Override public void mouseExited(MouseEvent e) {}
+
+    /**
+     * Xử lý sát thương theo thời gian (DoT) khi đầu rắn đi vào vũng dung nham ở Map 3 (VolcanoStage).
+     * Dùng takeEnvironmentalDamage() để không kích hoạt miễn nhiễm 1.2s.
+     */
+    private void applyLavaHazard(Snake snake, double dt, boolean isPlayer) {
+        if (snake == null || !snake.isAlive()) return;
+        if (world.isOnLava(snake.getX(), snake.getY())) {
+            snake.triggerBurnFlash();
+            double acc = snake.getLavaTickTimer() + dt;
+            if (acc >= Config.Environment.LAVA_TICK_INTERVAL) {
+                acc -= Config.Environment.LAVA_TICK_INTERVAL;
+                if (snake.takeEnvironmentalDamage(Config.Environment.LAVA_DAMAGE)) {
+                    if (particles != null) {
+                        particles.spawnTrapSparks(snake.getX(), snake.getY());
+                    }
+                    if (isPlayer && texts != null) {
+                        texts.spawn(snake.getX(), snake.getY() - 32,
+                                "🔥 BỎNG DUNG NHAM (-" + Config.Environment.LAVA_DAMAGE + " HP)!",
+                                new Color(249, 115, 22), 1.4, 15);
+                    }
+                }
+            }
+            snake.setLavaTickTimer(acc);
+        } else {
+            snake.setLavaTickTimer(0.0);
+        }
+    }
 }

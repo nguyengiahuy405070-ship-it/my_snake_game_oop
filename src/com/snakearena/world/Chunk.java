@@ -2,6 +2,8 @@ package com.snakearena.world;
 
 import com.snakearena.core.Config;
 import com.snakearena.core.FastNoise;
+import com.snakearena.stage.Stage;
+import com.snakearena.stage.StageRegistry;
 import java.awt.*;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
@@ -242,6 +244,13 @@ public class Chunk {
         }
     }
 
+    public static class LavaTileRun {
+        public final int rx, ry, rw, rh;
+        public LavaTileRun(int rx, int ry, int rw, int rh) {
+            this.rx = rx; this.ry = ry; this.rw = rw; this.rh = rh;
+        }
+    }
+
     public static class ShoreSegment {
         public final int x1, y1;
         public final int x2, y2;
@@ -259,6 +268,7 @@ public class Chunk {
     private final double worldX;
     private final double worldY;
     private final int seed;
+    private final Stage stage;
     private final int stageId;
 
     private BufferedImage cachedImage;
@@ -268,30 +278,40 @@ public class Chunk {
     private final List<CoralReef> coralReefs = new ArrayList<>();
     private final List<CoralReef.CoralPlant> standaloneCorals = new ArrayList<>();
     private final List<WaterTileRun> waterRuns = new ArrayList<>();
+    private final List<LavaTileRun> lavaRuns = new ArrayList<>();
     private final List<ShoreSegment> shoreSegments = new ArrayList<>();
+    private final List<CurrentZone> currentZones = new ArrayList<>();
 
-    public Chunk(int cx, int cy, FastNoise worldNoise, int stageId) {
+    public Chunk(int cx, int cy, FastNoise worldNoise, Stage stage) {
         this.cx = cx;
         this.cy = cy;
         this.size = Config.World.CHUNK_SIZE;
-        this.stageId = stageId;
+        this.stage = (stage != null) ? stage : StageRegistry.get(1);
+        this.stageId = this.stage.getId();
         this.worldX = (double) cx * this.size;
         this.worldY = (double) cy * this.size;
-        this.seed = FastNoise.hashCoords(cx, cy, Config.World.SEED + (stageId - 1) * 10007);
+        this.seed = FastNoise.hashCoords(cx, cy, Config.World.SEED + (this.stageId - 1) * 10007);
 
         generate(worldNoise);
     }
 
+    public Chunk(int cx, int cy, FastNoise worldNoise, int stageId) {
+        this(cx, cy, worldNoise, StageRegistry.get(stageId));
+    }
+
     public Chunk(int cx, int cy, FastNoise worldNoise) {
-        this(cx, cy, worldNoise, 1);
+        this(cx, cy, worldNoise, StageRegistry.get(1));
     }
 
     /**
      * Xác định tọa độ (wx, wy) có phải là nước hay không.
      * Logic giữ nguyên 100% để đảm bảo va chạm và dữ liệu bản đồ hoàn toàn nhất quán.
      */
-    public static boolean isWaterAt(double wx, double wy, FastNoise worldNoise, int stageId) {
-        if (stageId == 2) {
+    public static boolean isWaterAt(double wx, double wy, FastNoise worldNoise, Stage stage) {
+        if (stage == null || (!stage.isWaterWorld() && !stage.hasLakes())) {
+            return false;
+        }
+        if (stage.isWaterWorld()) {
             double nBiome = worldNoise.noise2D(wx * 0.0012, wy * 0.0012);
             double nDetail = worldNoise.noise2D(wx * 0.012, wy * 0.012);
             boolean isIsland = (nBiome > 0.65 && nDetail > 0.45);
@@ -302,14 +322,21 @@ public class Chunk {
         return nBiome > Config.World.WATER_THRESHOLD && nDetail > 0.40;
     }
 
+    public static boolean isWaterAt(double wx, double wy, FastNoise worldNoise, int stageId) {
+        return isWaterAt(wx, wy, worldNoise, StageRegistry.get(stageId));
+    }
+
     /**
      * Thế năng mặt nước liên tục (Continuous Water Potential field):
      * Giá trị > 0: Nước hồ / biển (càng lớn càng sâu).
      * Giá trị <= 0: Đất liền (càng âm càng xa mép nước).
      * Giá trị = 0: Đường bờ hồ chuẩn xác không răng cưa.
      */
-    public static double getWaterPotential(double wx, double wy, FastNoise worldNoise, int stageId) {
-        if (stageId == 2) {
+    public static double getWaterPotential(double wx, double wy, FastNoise worldNoise, Stage stage) {
+        if (stage == null || (!stage.isWaterWorld() && !stage.hasLakes())) {
+            return -1.0;
+        }
+        if (stage.isWaterWorld()) {
             double nBiome = worldNoise.noise2D(wx * 0.0012, wy * 0.0012);
             double nDetail = worldNoise.noise2D(wx * 0.012, wy * 0.012);
             double islandPotential = Math.min((nBiome - 0.65) * 3.5, (nDetail - 0.45) * 4.0);
@@ -318,6 +345,27 @@ public class Chunk {
         double nBiome = worldNoise.noise2D(wx * 0.0015, wy * 0.0015);
         double nDetail = worldNoise.noise2D(wx * 0.015, wy * 0.015);
         return Math.min((nBiome - Config.World.WATER_THRESHOLD) * 4.0, (nDetail - 0.40) * 3.0);
+    }
+
+    public static double getWaterPotential(double wx, double wy, FastNoise worldNoise, int stageId) {
+        return getWaterPotential(wx, wy, worldNoise, StageRegistry.get(stageId));
+    }
+
+    /**
+     * Thế năng dung nham liên tục cho Map 3 (VolcanoStage).
+     * Giá trị > 0: Vũng/dải dung nham; chừa trống hoàn toàn vùng an toàn quanh điểm spawn (0, 0).
+     */
+    public static double getLavaPotential(double wx, double wy, FastNoise worldNoise) {
+        if (Math.hypot(wx, wy) < Config.World.LAVA_SPAWN_SAFE_RADIUS) {
+            return -1.0;
+        }
+        double nBiome = worldNoise.noise2D(wx * 0.0020 + 37.0, wy * 0.0020 - 19.0);
+        double nDetail = worldNoise.noise2D(wx * 0.014, wy * 0.014);
+        return Math.min((nBiome - Config.World.LAVA_THRESHOLD) * 4.0, (nDetail - 0.42) * 3.0);
+    }
+
+    public static boolean isLavaAt(double wx, double wy, FastNoise worldNoise) {
+        return getLavaPotential(wx, wy, worldNoise) > 0.0;
     }
 
     /**
@@ -384,7 +432,7 @@ public class Chunk {
             for (int gy = 0; gy < padGridSize; gy++) {
                 int ty = gy - pad;
                 double wy = worldY + (ty + 0.5) * TILE_SIZE;
-                rawWater[colOffset + gy] = getWaterPotential(wx, wy, worldNoise, stageId);
+                rawWater[colOffset + gy] = getWaterPotential(wx, wy, worldNoise, stage);
             }
         }
 
@@ -401,9 +449,9 @@ public class Chunk {
             }
         }
 
-        int colShallow = (stageId == 2) ? RGB_OCEAN_SHALLOW : RGB_WATER_SHALLOW;
-        int colMid     = (stageId == 2) ? RGB_OCEAN_MID     : RGB_WATER_MID;
-        int colDeep    = (stageId == 2) ? RGB_OCEAN_DEEP    : RGB_WATER_DEEP;
+        int colShallow = stage.isWaterWorld() ? RGB_OCEAN_SHALLOW : RGB_WATER_SHALLOW;
+        int colMid     = stage.isWaterWorld() ? RGB_OCEAN_MID     : RGB_WATER_MID;
+        int colDeep    = stage.isWaterWorld() ? RGB_OCEAN_DEEP    : RGB_WATER_DEEP;
 
         // 2. TIỀN TÍNH TOÁN NOISE TẦN SỐ THẤP (<= 0.02) THEO LƯỚI 4x4 PIXEL (129x129 mẫu)
         int gridDim = 129;
@@ -418,7 +466,7 @@ public class Chunk {
             if (smoothWater[i] < minWater) minWater = smoothWater[i];
         }
 
-        if (stageId == 1) {
+        if (!stage.isWaterWorld()) {
             gridMacro = new double[gridDim * gridDim];
             gridDetail = new double[gridDim * gridDim];
             int idx = 0;
@@ -457,11 +505,11 @@ public class Chunk {
 
         // Buffer nội suy hàng (Row Buffers) để tối ưu hóa truy cập bộ nhớ tuần tự L1/L2 Cache
         double[] rowWater = new double[size];
-        double[] rowMacro = (stageId == 1) ? new double[size] : null;
-        double[] rowDetail = (stageId == 1) ? new double[size] : null;
-        double[] rowDepth = (stageId == 2) ? new double[size] : null;
-        double[] rowSilt = (stageId == 2) ? new double[size] : null;
-        double[] rowRip = (stageId == 2) ? new double[size] : null;
+        double[] rowMacro = !stage.isWaterWorld() ? new double[size] : null;
+        double[] rowDetail = !stage.isWaterWorld() ? new double[size] : null;
+        double[] rowDepth = stage.isWaterWorld() ? new double[size] : null;
+        double[] rowSilt = stage.isWaterWorld() ? new double[size] : null;
+        double[] rowRip = stage.isWaterWorld() ? new double[size] : null;
         double[] rowIsland = (gridIsland != null) ? new double[size] : null;
 
         // 2. KẾT XUẤT NỀN ĐỊA HÌNH & HỒ NƯỚC (Ghi trực tiếp vào int[] pixels, song tuyến tính 4x4)
@@ -495,7 +543,7 @@ public class Chunk {
             double fyNoise = dy * 0.25;
             int gridRowOffset = by * gridDim;
 
-            if (stageId == 1) {
+            if (!stage.isWaterWorld()) {
                 for (int bx = 0; bx < 128; bx++) {
                     int g00 = gridRowOffset + bx;
                     int px = bx << 2;
@@ -547,7 +595,7 @@ public class Chunk {
                 int pixelCol;
 
                 if (waterVal > 0.0) {
-                    if (stageId == 2) {
+                    if (stage.isWaterWorld()) {
                         // --- ĐÁY BIỂN ĐẠI DƯƠNG MÀN 2 ---
                         double depthRatio = clamp01(waterVal * 4.0); // waterVal / 0.25
                         int oceanBase;
@@ -616,7 +664,7 @@ public class Chunk {
                     // --- VÙNG ĐẤT LIỀN & BỜ BIỂN / BỜ HỒ ---
                     double shoreWobble = (waterVal >= -0.190) ? (worldNoise.noise2D(wx * 0.04, wy * 0.04) - 0.5) * 0.035 : 0.0;
 
-                    if (stageId == 2) {
+                    if (stage.isWaterWorld()) {
                         // MÀN 2: BỜ CÁT 5 TẦNG TỰ NHIÊN
                         double beachDist = -waterVal;
                         double sandNoise = worldNoise.noise2D(wx * 0.12, wy * 0.12);
@@ -648,6 +696,22 @@ public class Chunk {
                             double nIsland = rowIsland[x];
                             pixelCol = lerpRgb(RGB_ISLAND_GRASS, RGB_ISLAND_INTERIOR, (nIsland - 0.5) * 0.30);
                         }
+                    } else if (stage.hasLava()) {
+                        // MÀN 3: ĐẤT TRO NÚI LỬA & ĐÁ BAZAN TỐI MÀU (VolcanoStage)
+                        double nMacro = rowMacro[x];
+                        double nDetail = rowDetail[x];
+                        int basaltDark = 0x1C1A1E;
+                        int basaltMid  = 0x2A262B;
+                        int ashLight   = 0x3A343A;
+                        int scorched   = 0x3D1F16;
+
+                        int groundCol = lerpRgb(basaltDark, basaltMid, clamp01(nMacro));
+                        if (nDetail > 0.56) {
+                            groundCol = lerpRgb(groundCol, ashLight, clamp01((nDetail - 0.56) / 0.25));
+                        } else if (nDetail < 0.34) {
+                            groundCol = lerpRgb(groundCol, scorched, clamp01((0.34 - nDetail) / 0.20) * 0.65);
+                        }
+                        pixelCol = groundCol;
                     } else {
                         // MÀN 1: BỜ HỒ 3 LỚP & NỀN CỎ THẢO NGUYÊN
                         if (waterVal >= -0.032) {
@@ -689,9 +753,34 @@ public class Chunk {
         }
 
         // ==========================================
-        // 2.5 TIỀN TÍNH TOÁN DẢI Ô NƯỚC (WATER RUNS) & BIÊN BỜ NƯỚC (SHORE SEGMENTS)
-        // Dùng kích thước TILE_SIZE = 8 để gợn sóng và bọt bám khít đường cong
+        // 2.5 TIỀN TÍNH TOÁN DẢI Ô NƯỚC (WATER RUNS) & DUNG NHAM (LAVA RUNS)
+        // Dùng kích thước TILE_SIZE = 8 để tối ưu bộ nhớ và tốc độ vẽ
         // ==========================================
+        if (stage.hasLava()) {
+            boolean[][] isLavaGrid = new boolean[tilesPerChunk][tilesPerChunk];
+            for (int tx = 0; tx < tilesPerChunk; tx++) {
+                double wx = worldX + (tx + 0.5) * TILE_SIZE;
+                for (int ty = 0; ty < tilesPerChunk; ty++) {
+                    double wy = worldY + (ty + 0.5) * TILE_SIZE;
+                    isLavaGrid[tx][ty] = isLavaAt(wx, wy, worldNoise);
+                }
+            }
+            for (int ty = 0; ty < tilesPerChunk; ty++) {
+                int startX = -1;
+                for (int tx = 0; tx < tilesPerChunk; tx++) {
+                    if (isLavaGrid[tx][ty]) {
+                        if (startX == -1) startX = tx;
+                    } else if (startX != -1) {
+                        lavaRuns.add(new LavaTileRun(startX * TILE_SIZE, ty * TILE_SIZE, (tx - startX) * TILE_SIZE, TILE_SIZE));
+                        startX = -1;
+                    }
+                }
+                if (startX != -1) {
+                    lavaRuns.add(new LavaTileRun(startX * TILE_SIZE, ty * TILE_SIZE, (tilesPerChunk - startX) * TILE_SIZE, TILE_SIZE));
+                }
+            }
+        }
+
         boolean[][] isWaterGrid = new boolean[tilesPerChunk][tilesPerChunk];
         for (int tx = 0; tx < tilesPerChunk; tx++) {
             int colCurr = (tx + pad) * padGridSize;
@@ -768,8 +857,8 @@ public class Chunk {
             double dwx = worldX + dx;
             double dwy = worldY + dy;
 
-            if (isWaterAt(dwx, dwy, worldNoise, stageId)) {
-                if (stageId == 2) {
+            if (isWaterAt(dwx, dwy, worldNoise, stage)) {
+                if (stage.isWaterWorld()) {
                     // Decals Đáy Biển Màn 2: Sao biển, Vỏ sò quạt, Sỏi đáy biển
                     int idxX = (int) Math.round(dx);
                     int idxY = (int) Math.round(dy);
@@ -780,6 +869,24 @@ public class Chunk {
                         drawSeashellDecal(g2d, idxX, idxY, rng.nextFloat() < 0.5);
                     } else {
                         drawSeabedPebbleDecal(g2d, idxX, idxY, rng.nextFloat());
+                    }
+                }
+                continue;
+            }
+
+            if (stage.hasLava()) {
+                if (!isLavaAt(dwx, dwy, worldNoise)) {
+                    int idxX = (int) Math.round(dx);
+                    int idxY = (int) Math.round(dy);
+                    if (rng.nextFloat() < 0.72) {
+                        g2d.setColor(new Color(55, 50, 58));
+                        g2d.fillRect(idxX, idxY, 3, 2);
+                        g2d.setColor(new Color(82, 74, 86));
+                        g2d.fillRect(idxX, idxY, 1, 1);
+                    } else {
+                        // Tàn tro / đốm than hồng nhỏ
+                        g2d.setColor(new Color(180, 62, 24));
+                        g2d.fillRect(idxX, idxY, 2, 2);
                     }
                 }
                 continue;
@@ -831,9 +938,22 @@ public class Chunk {
                 double px = worldX + gx * gridStep + (rng.nextFloat() * 26);
                 double py = worldY + gy * gridStep + (rng.nextFloat() * 26);
 
-                boolean inWaterTile = isWaterAt(px, py, worldNoise, stageId);
+                boolean inWaterTile = isWaterAt(px, py, worldNoise, stage);
 
-                if (stageId == 2) {
+                if (stage.hasLava()) {
+                    // MÀN 3: NÚI LỬA (VolcanoStage) - Đá chắn trên vùng đất khô, hành lang rộng tránh ngõ cụt
+                    if (Math.hypot(px, py) < Config.World.LAVA_SPAWN_SAFE_RADIUS * 0.75) continue;
+                    // Chừa khoảng đệm an toàn với mép dung nham để không chặn hẹp lối đi
+                    if (getLavaPotential(px, py, worldNoise) > -0.14) continue;
+
+                    double roll = rng.nextFloat();
+                    if (roll < Config.World.VOLCANIC_ROCK_DENSITY * 4.5 && !hasNearbyProp(px, py, 96.0)) {
+                        int rVar = (int) (rng.nextFloat() * 3);
+                        int rW = 58 + rVar * 6;
+                        int rH = 50 + rVar * 5;
+                        props.add(new WorldProp(WorldProp.Type.VOLCANIC_ROCK, px, py, Config.World.PROP_VOLCANIC_ROCK_RADIUS, rW, rH, rVar));
+                    }
+                } else if (stage.isWaterWorld()) {
                     // MÀN 2: ĐẠI DƯƠNG
                     double roll = rng.nextFloat();
                     double clusterNoise = worldNoise.noise2D(px * 0.008, py * 0.008);
@@ -884,6 +1004,13 @@ public class Chunk {
                                 }
                                 props.add(new WorldProp(WorldProp.Type.TREE, px, py, treeR, treeW, treeH, 0));
                             }
+                        } else if (stage.hasCoverBushes() && roll < 0.38) {
+                            if (!hasNearbyProp(px, py, 95.0)) {
+                                int bW = 136 + (int) (rng.nextFloat() * 40);
+                                int bH = 104 + (int) (rng.nextFloat() * 34);
+                                int bVar = (int) (rng.nextFloat() * 3);
+                                props.add(new WorldProp(WorldProp.Type.COVER_BUSH, px, py, Config.World.PROP_COVER_BUSH_RADIUS, bW, bH, bVar));
+                            }
                         }
                     } else if (zoneNoise < PROP_CLUSTER_ROCK_THRESH) {
                         // --- KHU VỰC 2: BÃI ĐÁ TẢNG & VÁCH NÚI (Boulder Field) ---
@@ -926,6 +1053,13 @@ public class Chunk {
                             if (!hasNearbyProp(px, py, 55.0)) {
                                 props.add(new WorldProp(WorldProp.Type.TRAP, px, py, Config.World.PROP_TRAP_RADIUS, 32, 30));
                             }
+                        } else if (stage.hasCoverBushes() && roll < 0.14) {
+                            if (!hasNearbyProp(px, py, 105.0)) {
+                                int bW = 136 + (int) (rng.nextFloat() * 40);
+                                int bH = 104 + (int) (rng.nextFloat() * 34);
+                                int bVar = (int) (rng.nextFloat() * 3);
+                                props.add(new WorldProp(WorldProp.Type.COVER_BUSH, px, py, Config.World.PROP_COVER_BUSH_RADIUS, bW, bH, bVar));
+                            }
                         }
                     }
                 }
@@ -943,6 +1077,11 @@ public class Chunk {
         // ==========================================
         generateCoralReefs(worldNoise);
         generateStandaloneCorals(worldNoise);
+
+        // ==========================================
+        // 7. SINH DÒNG CHẢY TỰ NHIÊN MAP 2 (FASTNOISE CURRENT ZONES)
+        // ==========================================
+        generateCurrentZones(worldNoise);
     }
 
     /**
@@ -1009,7 +1148,7 @@ public class Chunk {
             if (Math.hypot(testX - candX, testY - candY) > CLUSTER_MAX_SHIFT) {
                 return null;
             }
-            if (isWaterAt(testX, testY, worldNoise, stageId) || getWaterPotential(testX, testY, worldNoise, stageId) >= -0.06) {
+            if (isWaterAt(testX, testY, worldNoise, stage) || getWaterPotential(testX, testY, worldNoise, stage) >= -0.06) {
                 return null;
             }
 
@@ -1071,7 +1210,7 @@ public class Chunk {
      * - CELL - 2*JITTER >= MAX_WIDTH + 100 thỏa mãn cho cả 2 lưới.
      */
     private void generateGrassPatches(FastNoise worldNoise) {
-        if (stageId != 1) return;
+        if (!stage.hasLakes()) return;
 
         // 1. SINH CỤM LỚN THEO LƯỚI THÔ (COARSE GRID 1600px, JITTER 120px)
         int minCgx = (int) Math.floor(worldX / COARSE_CELL_SIZE);
@@ -1091,8 +1230,8 @@ public class Chunk {
                     continue;
                 }
 
-                if (isWaterAt(candX, candY, worldNoise, stageId)) continue;
-                if (getWaterPotential(candX, candY, worldNoise, stageId) >= -0.06) continue;
+                if (isWaterAt(candX, candY, worldNoise, stage)) continue;
+                if (getWaterPotential(candX, candY, worldNoise, stage) >= -0.06) continue;
 
                 if (cRng.nextFloat() > CLUSTER_LAND_CHANCE) continue;
 
@@ -1132,8 +1271,8 @@ public class Chunk {
                     continue;
                 }
 
-                if (isWaterAt(candX, candY, worldNoise, stageId)) continue;
-                if (getWaterPotential(candX, candY, worldNoise, stageId) >= -0.06) continue;
+                if (isWaterAt(candX, candY, worldNoise, stage)) continue;
+                if (getWaterPotential(candX, candY, worldNoise, stage) >= -0.06) continue;
 
                 // Bỏ ô mịn giao thoa với elip của cụm lớn (cộng đệm 100px)
                 if (intersectsLargeCluster(candX, candY, worldNoise)) {
@@ -1173,7 +1312,7 @@ public class Chunk {
      * Mật độ khoảng 1 cây mỗi 40.000px², không tạo vùng ẩn nấp, chỉ trang trí nền tự nhiên.
      */
     private void generateStandaloneVegetation(FastNoise worldNoise) {
-        if (stageId != 1) return;
+        if (!stage.hasLakes()) return;
         standalonePlants.clear();
 
         int targetCount = (int) Math.round(((double) size * size) / STANDALONE_VEG_AREA);
@@ -1186,8 +1325,8 @@ public class Chunk {
             double wx = worldX + 16.0 + rng.nextFloat() * (size - 32.0);
             double wy = worldY + 16.0 + rng.nextFloat() * (size - 32.0);
 
-            if (isWaterAt(wx, wy, worldNoise, stageId)) continue;
-            if (getWaterPotential(wx, wy, worldNoise, stageId) >= -0.06) continue;
+            if (isWaterAt(wx, wy, worldNoise, stage)) continue;
+            if (getWaterPotential(wx, wy, worldNoise, stage) >= -0.06) continue;
 
             // Đảm bảo nằm ngoài các cụm cỏ
             boolean insideCluster = false;
@@ -1275,7 +1414,7 @@ public class Chunk {
             if (Math.hypot(testX - candX, testY - candY) > REEF_MAX_SHIFT) {
                 return null;
             }
-            if (!isWaterAt(testX, testY, worldNoise, stageId) || getWaterPotential(testX, testY, worldNoise, stageId) <= 0.05) {
+            if (!isWaterAt(testX, testY, worldNoise, stage) || getWaterPotential(testX, testY, worldNoise, stage) <= 0.05) {
                 return null;
             }
 
@@ -1338,7 +1477,7 @@ public class Chunk {
      * - CELL - 2*JITTER >= MAX_WIDTH + 120 thỏa mãn cho cả 2 lưới.
      */
     private void generateCoralReefs(FastNoise worldNoise) {
-        if (stageId != 2) return;
+        if (!stage.isWaterWorld()) return;
 
         // 1. SINH CỤM LỚN THEO LƯỚI THÔ (COARSE GRID 1800px, JITTER 140px)
         int minCgx = (int) Math.floor(worldX / REEF_COARSE_CELL_SIZE);
@@ -1359,8 +1498,8 @@ public class Chunk {
                 }
 
                 // Cụm lớn chỉ sinh trong lòng biển sâu (> 0.15)
-                if (!isWaterAt(candX, candY, worldNoise, stageId)) continue;
-                if (getWaterPotential(candX, candY, worldNoise, stageId) <= 0.15) continue;
+                if (!isWaterAt(candX, candY, worldNoise, stage)) continue;
+                if (getWaterPotential(candX, candY, worldNoise, stage) <= 0.15) continue;
 
                 if (cRng.nextFloat() > REEF_DEEP_WATER_CHANCE) continue;
 
@@ -1394,8 +1533,8 @@ public class Chunk {
                     continue;
                 }
 
-                if (!isWaterAt(candX, candY, worldNoise, stageId)) continue;
-                double pot = getWaterPotential(candX, candY, worldNoise, stageId);
+                if (!isWaterAt(candX, candY, worldNoise, stage)) continue;
+                double pot = getWaterPotential(candX, candY, worldNoise, stage);
                 if (pot <= 0.05) continue; // Không sinh trên cạn/đảo/cát
 
                 // Bỏ ô mịn giao thoa với elip của cụm lớn (cộng đệm 120px)
@@ -1437,7 +1576,7 @@ public class Chunk {
      * Mật độ khoảng 1 cây mỗi 60.000px², chỉ sinh dưới nước sâu/vừa.
      */
     private void generateStandaloneCorals(FastNoise worldNoise) {
-        if (stageId != 2) return;
+        if (!stage.isWaterWorld()) return;
         standaloneCorals.clear();
 
         int targetCount = (int) Math.round(((double) size * size) / STANDALONE_REEF_AREA);
@@ -1450,8 +1589,8 @@ public class Chunk {
             double wx = worldX + 16.0 + rng.nextFloat() * (size - 32.0);
             double wy = worldY + 16.0 + rng.nextFloat() * (size - 32.0);
 
-            if (!isWaterAt(wx, wy, worldNoise, stageId)) continue;
-            if (getWaterPotential(wx, wy, worldNoise, stageId) <= 0.05) continue;
+            if (!isWaterAt(wx, wy, worldNoise, stage)) continue;
+            if (getWaterPotential(wx, wy, worldNoise, stage) <= 0.05) continue;
 
             // Đảm bảo nằm ngoài các rạn san hô
             boolean insideCluster = false;
@@ -1519,9 +1658,72 @@ public class Chunk {
     public List<GrassPatch.ClusterPlant> getStandalonePlants() { return standalonePlants; }
     public List<CoralReef> getCoralReefs() { return coralReefs; }
     public List<CoralReef.CoralPlant> getStandaloneCorals() { return standaloneCorals; }
+    /**
+     * Sinh các vùng dòng chảy uốn lượn tự nhiên theo FastNoise trên vùng nước trống giữa các rạn san hô (Stage 2).
+     */
+    private void generateCurrentZones(FastNoise worldNoise) {
+        if (!stage.hasCurrentZones() || waterRuns.isEmpty()) return;
+
+        final int cellSize = 128;
+        final int gridCount = size / cellSize;
+
+        for (int gx = 0; gx < gridCount; gx++) {
+            for (int gy = 0; gy < gridCount; gy++) {
+                double rx = worldX + gx * cellSize;
+                double ry = worldY + gy * cellSize;
+                double cxPos = rx + cellSize * 0.5;
+                double cyPos = ry + cellSize * 0.5;
+
+                // Kiểm tra độ sâu nước tại tâm và 4 góc (tránh tràn lên mép đảo cát)
+                if (getWaterPotential(cxPos, cyPos, worldNoise, stage) <= 0.08
+                        || !isWaterAt(rx, ry, worldNoise, stage)
+                        || !isWaterAt(rx + cellSize, ry, worldNoise, stage)
+                        || !isWaterAt(rx, ry + cellSize, worldNoise, stage)
+                        || !isWaterAt(rx + cellSize, ry + cellSize, worldNoise, stage)) {
+                    continue;
+                }
+
+                // Tránh rạn san hô (CoralReef) để dòng chảy uốn lượn dọc theo vùng nước trống giữa các rạn (kiểm tra tâm và 4 góc)
+                boolean overlapsReef = false;
+                for (CoralReef reef : coralReefs) {
+                    if (reef.isCollidingWithCore(cxPos, cyPos, 64.0)
+                            || reef.isInsideHidingZone(cxPos, cyPos)
+                            || reef.isCollidingWithCore(rx, ry, 16.0)
+                            || reef.isCollidingWithCore(rx + cellSize, ry, 16.0)
+                            || reef.isCollidingWithCore(rx, ry + cellSize, 16.0)
+                            || reef.isCollidingWithCore(rx + cellSize, ry + cellSize, 16.0)) {
+                        overlapsReef = true;
+                        break;
+                    }
+                }
+                if (overlapsReef) continue;
+
+                // Dùng FastNoise tạo luồng chảy uốn lượn tự nhiên
+                double streamMask = worldNoise.noise2D(cxPos * 0.0025 + 11.3, cyPos * 0.0025 - 7.1);
+                float speedMultiplier;
+                if (streamMask > 0.56) {
+                    speedMultiplier = 1.4f; // Dòng chảy thuận / tăng tốc
+                } else if (streamMask < 0.34) {
+                    speedMultiplier = 0.6f; // Dòng chảy ngược / xoáy giảm tốc
+                } else {
+                    continue; // Vùng nước tĩnh
+                }
+
+                double flowAngle = worldNoise.noise2D(cxPos * 0.0032, cyPos * 0.0032) * Math.PI * 2.0;
+                double dx = Math.cos(flowAngle);
+                double dy = Math.sin(flowAngle);
+
+                currentZones.add(new CurrentZone(rx, ry, cellSize, cellSize, dx, dy, speedMultiplier));
+            }
+        }
+    }
+
     public List<WaterTileRun> getWaterRuns() { return waterRuns; }
+    public List<LavaTileRun> getLavaRuns() { return lavaRuns; }
     public List<ShoreSegment> getShoreSegments() { return shoreSegments; }
+    public List<CurrentZone> getCurrentZones() { return currentZones; }
     public boolean hasWater() { return !waterRuns.isEmpty(); }
+    public boolean hasLava() { return !lavaRuns.isEmpty(); }
 
     /**
      * Giải phóng tài nguyên đồ họa (BufferedImage) của Chunk và các mảng cỏ / rạn san hô khi Chunk bị dỡ khỏi bộ nhớ.
@@ -1548,6 +1750,12 @@ public class Chunk {
         }
         if (standaloneCorals != null) {
             standaloneCorals.clear();
+        }
+        if (currentZones != null) {
+            currentZones.clear();
+        }
+        if (lavaRuns != null) {
+            lavaRuns.clear();
         }
     }
 
