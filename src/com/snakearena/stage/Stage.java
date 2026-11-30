@@ -62,6 +62,11 @@ public abstract class Stage {
         return false;
     }
 
+    /** true nếu màn có thảm cỏ và hoa dại đồng nội (ví dụ Map 1). */
+    public boolean hasMeadowVegetation() {
+        return false;
+    }
+
     /** true nếu màn có bụi rậm lớn che tầm nhìn (COVER_BUSH). */
     public boolean hasCoverBushes() {
         return false;

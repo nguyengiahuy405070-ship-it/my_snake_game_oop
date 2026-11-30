@@ -1,10 +1,10 @@
 package com.snakearena.world;
 
+import com.snakearena.core.Config;
+
 /**
  * Đại diện cho một vùng dòng chảy trên bản đồ biển (Map 2).
  * Lưu vùng hình chữ nhật, vector hướng chảy (dx, dy) và hệ số tốc độ (speedMultiplier).
- * - speedMultiplier > 1.0 (ví dụ 1.4f): Dòng chảy thuận / tăng tốc.
- * - speedMultiplier < 1.0 (ví dụ 0.6f): Dòng chảy ngược / xoáy giảm tốc.
  */
 public class CurrentZone {
     private final double x;
@@ -33,6 +33,12 @@ public class CurrentZone {
 
     public boolean contains(double px, double py) {
         return px >= x && px <= x + width && py >= y && py <= y + height;
+    }
+
+    public double getPushSpeed() {
+        return (speedMultiplier >= 1.0f)
+                ? Config.Terrain.CURRENT_FAST_PUSH_SPEED
+                : Config.Terrain.CURRENT_SLOW_PUSH_SPEED;
     }
 
     public double getX() { return x; }

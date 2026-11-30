@@ -62,7 +62,6 @@ public class Snake {
     protected double slitherTime = 0.0;
     protected double invulnerableTimer = 0.0;
     protected boolean hidden = false;
-    protected boolean isHiddenInBush = false;
     protected boolean inWater = false;
     protected boolean alive = true;
     protected boolean expAwarded = false;
@@ -111,7 +110,6 @@ public class Snake {
 
         // 1. Kiểm tra trạng thái môi trường (Bụi rậm / Hang đá ngụy trang & Hồ nước)
         hidden = world.isInsideBush(x, y);
-        isHiddenInBush = hidden;
         inWater = world.isInWater(x, y);
 
         // Hồi phục HP liên tục theo dt (bộ đệm healBuffer mượt, không nhảy giật theo giây)
@@ -224,29 +222,40 @@ public class Snake {
             angle += Math.signum(diff) * turnStep;
         }
 
-        // 4. Di chuyển đầu rắn (tích hợp dòng chảy biển nếu có)
+        // 4. Di chuyển đầu rắn (tích hợp dòng chảy biển theo hướng bơi + trượt cạnh vật cản)
         double currentMult = 1.0;
         double currentPushX = 0.0;
         double currentPushY = 0.0;
         com.snakearena.world.CurrentZone zone = world.getCurrentZoneAt(x, y);
         if (zone != null) {
-            currentMult = zone.getSpeedMultiplier();
-            double pushSpeed = (currentMult >= 1.0) ? 45.0 : 25.0;
+            double flowAngle = Math.atan2(zone.getDy(), zone.getDx());
+            double headingCos = Math.cos(angle - flowAngle);
+            if (zone.getSpeedMultiplier() >= 1.0f) {
+                currentMult = 1.0 + headingCos * 0.35; // Xuôi dòng +35%, ngược dòng -35%
+            } else {
+                currentMult = 0.75 + headingCos * 0.15; // Vùng xoáy chậm, xuôi 0.90x, ngược 0.60x
+            }
+            double pushSpeed = zone.getPushSpeed();
             currentPushX = zone.getDx() * pushSpeed * dt;
             currentPushY = zone.getDy() * pushSpeed * dt;
         }
 
         double moveDist = speed * currentMult * dt;
-        double nextX = x + Math.cos(angle) * moveDist + currentPushX;
-        double nextY = y + Math.sin(angle) * moveDist + currentPushY;
+        double stepX = Math.cos(angle) * moveDist + currentPushX;
+        double stepY = Math.sin(angle) * moveDist + currentPushY;
 
-        // Kiểm tra va chạm với cây cối hoặc khối đá
-        ChunkManager.CollisionResult hit = world.checkCollision(nextX, nextY, 10.0);
-        if (!hit.collided) {
-            x = nextX;
-            y = nextY;
+        // Kiểm tra va chạm và trượt theo từng trục X/Y giống Boss.moveWithCollision
+        if (!world.checkCollision(x + stepX, y + stepY, 10.0).collided) {
+            x += stepX;
+            y += stepY;
+        } else if (Math.abs(stepX) > 1e-4 && !world.checkCollision(x + stepX, y, 10.0).collided) {
+            x += stepX;
+            angle += 0.4 * dt;
+        } else if (Math.abs(stepY) > 1e-4 && !world.checkCollision(x, y + stepY, 10.0).collided) {
+            y += stepY;
+            angle += 0.4 * dt;
         } else {
-            angle += 0.8 * dt; // Trượt theo cạnh vật cản
+            angle += 0.8 * dt;
         }
 
         // 5. Cập nhật các đốt thân theo nguyên lý Rope Physics
@@ -488,15 +497,15 @@ public class Snake {
     public double getInvulnerableTimer() { return invulnerableTimer; }
     public boolean isHidden() { return hidden; }
     public void setHidden(boolean hidden) { this.hidden = hidden; }
-    public boolean isHiddenInBush() { return isHiddenInBush; }
-    public void setHiddenInBush(boolean hiddenInBush) { this.isHiddenInBush = hiddenInBush; }
+    public boolean isHiddenInBush() { return hidden; }
+    public void setHiddenInBush(boolean hiddenInBush) { this.hidden = hiddenInBush; }
 
     public boolean isBurning() { return burning; }
     public void setBurning(boolean burning) { this.burning = burning; }
     public double getBurnFlashTimer() { return burnFlashTimer; }
     public void triggerBurnFlash() {
         this.burning = true;
-        this.burnFlashTimer = Config.Environment.LAVA_BURN_FLASH_DURATION;
+        this.burnFlashTimer = Config.Terrain.LAVA_BURN_FLASH_DURATION;
     }
     public double getLavaTickTimer() { return lavaTickTimer; }
     public void setLavaTickTimer(double lavaTickTimer) { this.lavaTickTimer = lavaTickTimer; }

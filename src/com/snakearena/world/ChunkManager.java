@@ -13,7 +13,7 @@ import java.util.*;
  * Xử lý tải/hủy chunk theo tầm nhìn của camera, kiểm tra va chạm, cạm bẫy, bụi ngụy trang và hồ nước.
  */
 public class ChunkManager {
-    private final Map<String, Chunk> chunks = new HashMap<>();
+    private final Map<Long, Chunk> chunks = new HashMap<>();
     private final FastNoise worldNoise;
     private final int stageId;
     private final Stage stage;
@@ -37,12 +37,12 @@ public class ChunkManager {
         return stage;
     }
 
-    private String getChunkKey(int cx, int cy) {
-        return cx + "," + cy;
+    private static long getChunkKey(int cx, int cy) {
+        return (((long) cx) << 32) | (cy & 0xFFFFFFFFL);
     }
 
     public Chunk getOrCreateChunk(int cx, int cy) {
-        String key = getChunkKey(cx, cy);
+        long key = getChunkKey(cx, cy);
         Chunk chunk = chunks.get(key);
         if (chunk == null) {
             chunk = new Chunk(cx, cy, worldNoise, stage);
@@ -58,12 +58,12 @@ public class ChunkManager {
         int minCy = (int) Math.floor(bounds.top / Config.World.CHUNK_SIZE);
         int maxCy = (int) Math.floor(bounds.bottom / Config.World.CHUNK_SIZE);
 
-        Set<String> activeKeys = new HashSet<>();
+        Set<Long> activeKeys = new HashSet<>();
         List<Chunk> activeChunks = new ArrayList<>();
 
         for (int cx = minCx; cx <= maxCx; cx++) {
             for (int cy = minCy; cy <= maxCy; cy++) {
-                String key = getChunkKey(cx, cy);
+                long key = getChunkKey(cx, cy);
                 activeKeys.add(key);
                 Chunk chunk = getOrCreateChunk(cx, cy);
                 if (dt > 0) {
@@ -75,9 +75,9 @@ public class ChunkManager {
 
         // Giải phóng các chunk ở quá xa khi vượt quá bộ nhớ cache
         if (chunks.size() > Config.World.MAX_CACHED_CHUNKS) {
-            Iterator<Map.Entry<String, Chunk>> it = chunks.entrySet().iterator();
+            Iterator<Map.Entry<Long, Chunk>> it = chunks.entrySet().iterator();
             while (it.hasNext()) {
-                Map.Entry<String, Chunk> entry = it.next();
+                Map.Entry<Long, Chunk> entry = it.next();
                 if (!activeKeys.contains(entry.getKey())) {
                     entry.getValue().dispose();
                     it.remove();
@@ -253,15 +253,14 @@ public class ChunkManager {
     }
 
     /**
-     * Tra cứu vùng dòng chảy biển (CurrentZone) tại tọa độ thế giới (x, y) trên Stage 2.
+     * Tra cứu trường dòng chảy liên tục tại tọa độ thế giới (x, y) trên Stage 2.
      */
     public CurrentZone getCurrentZoneAt(double x, double y) {
-        if (!stage.hasCurrentZones()) return null;
+        if (!stage.hasCurrentZones() || !isInWater(x, y)) return null;
 
         int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
         int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
 
-        CurrentZone found = null;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = -1; dy <= 1; dy++) {
                 Chunk chunk = chunks.get(getChunkKey(cx + dx, cy + dy));
@@ -273,18 +272,9 @@ public class ChunkManager {
                         return null;
                     }
                 }
-
-                if (found == null) {
-                    for (CurrentZone zone : chunk.getCurrentZones()) {
-                        if (zone.contains(x, y)) {
-                            found = zone;
-                            break;
-                        }
-                    }
-                }
             }
         }
-        return found;
+        return CurrentField.sampleAt(x, y, worldNoise);
     }
 
     public boolean isInWater(double x, double y) {
@@ -305,10 +295,11 @@ public class ChunkManager {
 
     /**
      * Kiểm tra tọa độ (x, y) có đang nằm trên vũng/dải dung nham ở Map 3 (VolcanoStage) hay không.
+     * Snap về tâm ô 8px để khớp tuyệt đối với hình vẽ LavaTileRun.
      */
     public boolean isOnLava(double x, double y) {
         if (!stage.hasLava()) return false;
-        return Chunk.isLavaAt(x, y, worldNoise);
+        return LavaField.isLavaAtSnapped(x, y, worldNoise);
     }
 
     public FastNoise getWorldNoise() {
@@ -362,7 +353,7 @@ public class ChunkManager {
                 int chunkY = (int) Math.floor(candY / Config.World.CHUNK_SIZE);
                 getOrCreateChunk(chunkX, chunkY);
 
-                if (checkCollision(candX, candY, 36.0).collided) {
+                if (!isSafeGround(candX, candY, 36.0)) {
                     continue;
                 }
 
@@ -388,10 +379,7 @@ public class ChunkManager {
         if (backup != null) {
             return backup;
         }
-        return new double[]{
-            anchorX + Math.cos(baseAngle) * 680.0,
-            anchorY + Math.sin(baseAngle) * 680.0
-        };
+        return new double[]{ anchorX, anchorY };
     }
 
     public Boss createBossForStage(Boss.Type type, double anchorX, double anchorY) {

@@ -42,9 +42,8 @@ public class AISnake extends Snake {
             double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
 
             // NẾU NGƯỜI CHƠI ẨN NẤP TRONG BỤI RẬM -> KHÔNG THỂ KHÓA TỪ XA NẾU CHƯA TIẾN VÀO SÁT BỤI!
-            boolean hiddenInBush = player.isHiddenInBush() || player.isHidden();
-            double detectRadius = hiddenInBush
-                    ? Config.Ecosystem.BUSH_CLOSE_DETECT_RADIUS
+            double detectRadius = player.isHidden()
+                    ? Config.Terrain.BUSH_CLOSE_DETECT_RADIUS
                     : Config.Ecosystem.AI_HUNTER_AGGRO_RADIUS;
 
             if (distToPlayer <= detectRadius) {
@@ -87,8 +86,25 @@ public class AISnake extends Snake {
             }
         }
 
-        // Né vũng dung nham (Map 3) và đá chắn / tường cản đường
-        if (avoidTimer > 0) {
+        // Thoát khẩn cấp nếu AI đang nằm bên trong vũng dung nham (quét 16 hướng ở 40-120px)
+        if (world.isOnLava(x, y)) {
+            double[] scanDists = { 40.0, 80.0, 120.0 };
+            outerEscape:
+            for (double d : scanDists) {
+                for (int i = 0; i < 16; i++) {
+                    double candAngle = i * (Math.PI * 2.0 / 16.0);
+                    double tx = x + Math.cos(candAngle) * d;
+                    double ty = y + Math.sin(candAngle) * d;
+                    if (world.isSafeGround(tx, ty, 12.0)) {
+                        avoidAngle = candAngle;
+                        targetAngle = candAngle;
+                        avoidTimer = 0.40;
+                        break outerEscape;
+                    }
+                }
+            }
+        } else if (avoidTimer > 0) {
+            // Né vũng dung nham (Map 3) và đá chắn / tường cản đường
             avoidTimer -= dt;
             targetAngle = avoidAngle;
         } else {

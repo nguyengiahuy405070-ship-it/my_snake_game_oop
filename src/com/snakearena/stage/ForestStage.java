@@ -23,6 +23,7 @@ public class ForestStage extends Stage {
     @Override public Color getAccentColor() { return new Color(250, 204, 21); }
     @Override public boolean isWaterWorld() { return false; }
     @Override public boolean hasLakes() { return true; }
+    @Override public boolean hasMeadowVegetation() { return true; }
     @Override public boolean hasCoverBushes() { return true; }
 
     @Override public int getInitialCrocodiles() { return Config.Ecosystem.TARGET_CROCODILES; }

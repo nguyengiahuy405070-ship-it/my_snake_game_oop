@@ -27,15 +27,8 @@ public class Config {
         public static final double PROP_ROCK_RADIUS = 16;
         public static final double PROP_WALL_RADIUS = 22;  // Bán kính cản trở của Bức Tường
         public static final double PROP_BUSH_RADIUS = 88;  // Bụi cỏ mở rộng to lớn thêm vài block (rộng rãi ẩn mình)
-        public static final double PROP_COVER_BUSH_RADIUS = 85; // Bụi rậm lớn che tầm nhìn (Map Rừng)
         public static final double PROP_CAVE_RADIUS = 46;  // Hang đá rộng lớn
         public static final double PROP_TRAP_RADIUS = 16;
-
-        // Map 3: Núi lửa (VolcanoStage)
-        public static final double LAVA_THRESHOLD = 0.56;          // Ngưỡng sinh hồ/dải dung nham
-        public static final double VOLCANIC_ROCK_DENSITY = 0.022;  // Mật độ đá chắn núi lửa
-        public static final double PROP_VOLCANIC_ROCK_RADIUS = 26; // Bán kính va chạm cứng của đá chắn núi lửa
-        public static final double LAVA_SPAWN_SAFE_RADIUS = 320.0; // Vùng an toàn quanh điểm spawn không có dung nham
     }
 
     // 2. Cấu hình Camera mượt mà (Lerp)
@@ -167,7 +160,6 @@ public class Config {
 
         public static final double AI_HUNTER_AGGRO_RADIUS = 460.0;
         public static final double AI_HUNTER_SPEED = 175.0;
-        public static final double BUSH_CLOSE_DETECT_RADIUS = 105.0; // Khoảng cách sát bụi để AI/Đại bàng phát hiện mục tiêu ẩn nấp
     }
 
     // 5. Cấu hình Boss Khổng Lồ (Chỉ xuất hiện khi lên cấp, mỗi cấp càng cao càng mạnh)
@@ -272,11 +264,6 @@ public class Config {
         public static final int CLOUD_COUNT = 7;
         public static final double CLOUD_SPEED = 22.0;
         public static final double PARALLAX_FACTOR = 0.15;
-
-        // Sát thương dung nham (Map 3: VolcanoStage)
-        public static final int LAVA_DAMAGE = 12;
-        public static final double LAVA_TICK_INTERVAL = 0.60;
-        public static final double LAVA_BURN_FLASH_DURATION = 0.45;
     }
 
     // 7. Đồ họa
@@ -353,5 +340,33 @@ public class Config {
         // Chung
         public static final double PREY_ANIM_VIEWPORT_PADDING = 100.0;
         public static final float PREY_HIDDEN_ALPHA = 0.60f;
+    }
+
+    // === PHAN 2: DIA HINH ===
+    public static class Terrain {
+        public static final double SPAWN_X = 0.0;
+        public static final double SPAWN_Y = 0.0;
+
+        // Map 1: Bụi rậm che tầm nhìn
+        public static final double PROP_COVER_BUSH_RADIUS = 85.0;
+        public static final double BUSH_CLOSE_DETECT_RADIUS = 105.0;
+
+        // Map 2: Dòng chảy biển (CurrentField / CurrentZone)
+        public static final double CURRENT_FAST_THRESHOLD = 0.56;
+        public static final double CURRENT_SLOW_THRESHOLD = 0.34;
+        public static final float CURRENT_FAST_MULTIPLIER = 1.4f;
+        public static final float CURRENT_SLOW_MULTIPLIER = 0.6f;
+        public static final double CURRENT_FAST_PUSH_SPEED = 45.0;
+        public static final double CURRENT_SLOW_PUSH_SPEED = 25.0;
+
+        // Map 3: Núi lửa (VolcanoStage / LavaField)
+        public static final double LAVA_THRESHOLD = 0.62;
+        public static final double LAVA_SPAWN_SAFE_RADIUS = 320.0;
+        public static final double LAVA_SAFE_FADE_RADIUS = 80.0;
+        public static final double VOLCANIC_ROCK_DENSITY = 0.022;
+        public static final double PROP_VOLCANIC_ROCK_RADIUS = 26.0;
+        public static final int LAVA_DAMAGE = 9;
+        public static final double LAVA_TICK_INTERVAL = 0.70;
+        public static final double LAVA_BURN_FLASH_DURATION = 0.45;
     }
 }
