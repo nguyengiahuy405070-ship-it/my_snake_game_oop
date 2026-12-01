@@ -10,6 +10,7 @@ public class WorldProp {
         MOUNTAIN,
         BUSH,
         COVER_BUSH,
+        KELP,
         VOLCANIC_ROCK,
         CAVE,
         TRAP,

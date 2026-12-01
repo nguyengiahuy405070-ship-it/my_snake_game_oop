@@ -42,13 +42,13 @@ public class Config {
     public static class SnakeConfig {
         public static final double BASE_SPEED = 135.0;     // Tốc độ di chuyển cơ bản (px/s)
         public static final double SPRINT_SPEED = 225.0;   // Tốc độ chạy nhanh
-        public static final double DASH_SPEED = 275.0;     // Tốc độ lướt (Space)
+        public static final double DASH_SPEED = 240.0;     // Tốc độ lướt (Space)
         public static final double SEGMENT_DIST = 16.0;    // Khoảng cách đốt thân
         public static final double TURN_SPEED = 3.8;       // Tốc độ quay đầu (rad/s)
         public static final int INITIAL_LENGTH = 6;
-        public static final int MAX_SNAKE_LENGTH = 38;     // Trần chiều dài tối đa phù hợp của thân rắn
+        public static final int MAX_SNAKE_LENGTH = 30;     // Trần chiều dài tối đa phù hợp của thân rắn
         public static final double DASH_DURATION = 1.2;
-        public static final double DASH_COOLDOWN = 4.5;
+        public static final double DASH_COOLDOWN = 5.5;
         public static final double WAVE_AMPLITUDE = 4.0;
         public static final double WAVE_FREQUENCY = 6.0;
 
@@ -61,10 +61,10 @@ public class Config {
         
         // Cơ chế Hồi máu liên tục (HP Regen per second)
         public static final double BASE_HEAL_PER_SEC = 1.0;    // Hồi máu tự nhiên ngoài trời
-        public static final double HIDING_HEAL_PER_SEC = 4.0;  // Hồi máu trong bụi rậm/rạn san hô/hang đá
-        public static final double HEAL_DELAY_AFTER_HIT = 0.0; // Số giây tạm ngưng hồi sau khi nhận damage (0 = tắt)
-        public static final int HIDING_MIN_HEAL_PER_SEC = 4;
-        public static final int HIDING_MAX_HEAL_PER_SEC = 4;
+        public static final double HIDING_HEAL_PER_SEC = 2.5;  // Hồi máu trong bụi rậm/rạn san hô/hang đá
+        public static final double HEAL_DELAY_AFTER_HIT = 2.0; // Số giây tạm ngưng hồi sau khi nhận damage
+        public static final int HIDING_MIN_HEAL_PER_SEC = 2;
+        public static final int HIDING_MAX_HEAL_PER_SEC = 3;
 
         // Hồi máu khi tiêu diệt mục tiêu (Heal On Kill)
         public static final int KILL_HEAL_PREY_NORMAL_FIXED = 3;
@@ -78,8 +78,8 @@ public class Config {
         public static final int KILL_HEAL_CROCODILE_FIXED = 15;
         public static final double KILL_HEAL_CROCODILE_RATIO = 0.07;
 
-        public static final int KILL_HEAL_BOSS_FIXED = 40;
-        public static final double KILL_HEAL_BOSS_RATIO = 0.25;
+        public static final int KILL_HEAL_BOSS_FIXED = 25;
+        public static final double KILL_HEAL_BOSS_RATIO = 0.10;
 
         public static int calcKillHeal(int fixedAmt, double ratio, int maxHp) {
             int fromRatio = (ratio > 0.0) ? (int) Math.round(ratio * maxHp) : 0;
@@ -96,17 +96,17 @@ public class Config {
         public static final double MANA_LV4 = 320.0;       // Mana Cấp 4
         public static final double MANA_LV5 = 420.0;       // Mana Cấp 5
         public static final double MAX_MANA = MANA_LV1;
-        public static final double HIDING_MANA_RECOVERY = 25.0; // Hồi Mana trong bụi/hang
+        public static final double HIDING_MANA_RECOVERY = 12.0; // Hồi Mana trong bụi/hang
         public static final double BASE_MANA_RECOVERY = 3.0;   // Hồi Mana tự nhiên ngoài trời
 
         // Mốc Điểm Kinh Nghiệm (EXP) để lên 5 cấp độ
         public static final int EXP_TO_LV2 = 35;           // Mốc lên Cấp 2 (Mở khóa Boss Gấu)
         public static final int EXP_TO_LV3 = 110;          // Mốc lên Cấp 3 (Mở khóa Boss Cự Trăn)
-        public static final int EXP_TO_LV4 = 210;          // Mốc lên Cấp 4 (Mở khóa Hải Long Cự Thần / Boss Màn 2)
-        public static final int EXP_TO_LV5 = 340;          // Mốc lên Cấp 5 (Mở khóa Boss Thần Long)
+        public static final int EXP_TO_LV4 = 180;          // Mốc lên Cấp 4
+        public static final int EXP_TO_LV5 = 280;          // Mốc lên Cấp 5 (Mở khóa Boss Thần Long)
 
         // Chiêu thức theo cấp độ
-        public static final int VENOM_SPIT_MANA = 25;          // [Lv.1] Phun độc tốn 25 Mana
+        public static final int VENOM_SPIT_MANA = 35;          // [Lv.1] Phun độc tốn 35 Mana
         public static final double VENOM_SPIT_SPEED = 440.0;   // Vận tốc tia độc
         public static final int VENOM_IMPACT_DMG = 20;         // Sát thương va chạm đạn độc
         public static final int VENOM_DOT_DMG = 6;             // Rút 6 HP mỗi 0.5s
@@ -114,8 +114,8 @@ public class Config {
 
         public static final int RATTLE_TAIL_MANA = 35;         // [Lv.2] Rung đuôi tốn 35 Mana
         public static final double RATTLE_TAIL_RADIUS = 180.0; // Bán kính sóng xung kích
-        public static final double RATTLE_TAIL_COOLDOWN = 2.5; // Hồi chiêu 2.5s
-        public static final double RATTLE_TAIL_STUN = 1.8;     // Gây choáng 1.8 giây
+        public static final double RATTLE_TAIL_COOLDOWN = 4.0; // Hồi chiêu 4.0s
+        public static final double RATTLE_TAIL_STUN = 1.5;     // Gây choáng 1.5 giây
         public static final double RATTLE_TAIL_PUSH = 90.0;    // Đẩy lùi 90px
 
         public static final double THICK_SKIN_REDUCTION = 0.20;// [Lv.3+] Da dày giảm 20% sát thương nhận vào
@@ -127,7 +127,7 @@ public class Config {
         public static final double STAMINA_RECOVERY = 22.0;
 
         // Sát thương cơ bản
-        public static final int TRAP_DAMAGE = 25;
+        public static final int TRAP_DAMAGE = 15;
         public static final int AI_BITE_DAMAGE = 20;
     }
 
@@ -141,25 +141,27 @@ public class Config {
 
         // Cá sấu đầm nước (Rình rập và cắn khi người chơi xuống nước / ven bờ)
         public static final int TARGET_CROCODILES = 6;
-        public static final int CROCODILE_MAX_HP = 120;
-        public static final int CROCODILE_DAMAGE = 25;
-        public static final double CROCODILE_AGGRO_RADIUS = 460.0;
-        public static final double CROCODILE_SPEED = 105.0;
-        public static final double CROCODILE_LUNGE_SPEED = 255.0;
+        public static final int CROCODILE_MAX_HP = 105;
+        public static final int CROCODILE_DAMAGE = 21;
+        public static final double CROCODILE_AGGRO_RADIUS = 420.0;
+        public static final double CROCODILE_SPEED = 96.0;
+        public static final double CROCODILE_LUNGE_SPEED = 215.0;
 
         // Đại Bàng Săn Mồi: Lao nhanh hơn & Phạm vi rộng hơn
         public static final double EAGLE_INTERVAL = 24.0;
         public static final double EAGLE_TELEGRAPH_TIME = 2.6;
         public static final double EAGLE_LOCK_TIME = 0.8;
         public static final double EAGLE_DIVE_TIME = 0.28;     // Lao xuống cực nhanh
-        public static final double EAGLE_STRIKE_RADIUS = 95.0; // Phạm vi tấn công diện rộng lớn
+        // FIX: giảm radius để bù cho body length rắn dài ở late-game
+        public static final double EAGLE_STRIKE_RADIUS = 80.0; // Phạm vi tấn công diện rộng
         public static final int EAGLE_DAMAGE = 40;             // Sát thương 40 HP
         public static final double EAGLE_ASCEND_TIME = 1.4;
         public static final double EAGLE_SKY_SCALE = 1.05;      // Tỉ lệ sải cánh khi ở trên trời (bay lượn & bay vút lên ~140-160px)
         public static final double EAGLE_STRIKE_SCALE = 1.35;   // Tỉ lệ phóng to khi bổ nhào vồ sát đất (~190-215px)
 
         public static final double AI_HUNTER_AGGRO_RADIUS = 460.0;
-        public static final double AI_HUNTER_SPEED = 175.0;
+        public static final double AI_HUNTER_SPEED = 150.0;
+        public static final double AI_RESPAWN_COOLDOWN = 9.0;
     }
 
     // 5. Cấu hình Boss Khổng Lồ (Chỉ xuất hiện khi lên cấp, mỗi cấp càng cao càng mạnh)
@@ -219,7 +221,7 @@ public class Config {
 
         // Cấp 3 Boss (Màn 1): Thái Cổ Cự Trăn & Kỹ năng Boss Rắn
         public static final int PYTHON_MAX_HP = 950;
-        public static final double PYTHON_SPEED = 140.0;
+        public static final double PYTHON_SPEED = 152.0;
         public static final int PYTHON_DAMAGE = 40;
         public static final int PYTHON_SEGMENTS = 20;
         public static final double PYTHON_SKILL_RANGE = 420.0;
@@ -238,24 +240,24 @@ public class Config {
 
         // Boss 1 Màn 2 (Đại Dương): Bạch Tuộc Cự Đại (Giant Octopus / Kraken)
         public static final int OCTOPUS_MAX_HP = 750;
-        public static final double OCTOPUS_SPEED = 120.0;
+        public static final double OCTOPUS_SPEED = 145.0;
         public static final int OCTOPUS_DAMAGE = 38;
         public static final double OCTOPUS_INK_MANA_COST = 40.0;
-        public static final int OCTOPUS_INK_DAMAGE = 20;
+        public static final int OCTOPUS_INK_DAMAGE = 28;
         public static final double OCTOPUS_SKILL_COOLDOWN = 4.0;
 
         // Boss 2 Màn 2 (Đại Dương): Hải Long Cự Thần (Thần Thú Đại Dương Sâu)
-        public static final int SWAMP_KING_MAX_HP = 1350;
+        public static final int SWAMP_KING_MAX_HP = 1000;
         public static final double SWAMP_KING_SPEED = 145.0;
         public static final int SWAMP_KING_DAMAGE = 48;
         public static final double SWAMP_KING_WAVE_MANA_COST = 40.0;
-        public static final int SWAMP_KING_WAVE_DAMAGE = 24;
+        public static final int SWAMP_KING_WAVE_DAMAGE = 32;
         public static final double SWAMP_KING_SKILL_COOLDOWN = 4.2;
 
         // Boss Kết Màn / Đặc Biệt: Hư Không Thần Long (Rồng Thần Tối Thượng)
         public static final int VOID_DRAGON_MAX_HP = 1850;
-        public static final double VOID_DRAGON_SPEED = 160.0;
-        public static final int VOID_DRAGON_DAMAGE = 60;
+        public static final double VOID_DRAGON_SPEED = 170.0;
+        public static final int VOID_DRAGON_DAMAGE = 75;
     }
 
     // 6. Môi trường & Chu kỳ
@@ -347,26 +349,40 @@ public class Config {
         public static final double SPAWN_X = 0.0;
         public static final double SPAWN_Y = 0.0;
 
-        // Map 1: Bụi rậm che tầm nhìn
+        // Map 1: Bụi rậm che tầm nhìn & bùn ven hồ
         public static final double PROP_COVER_BUSH_RADIUS = 85.0;
         public static final double BUSH_CLOSE_DETECT_RADIUS = 105.0;
+        public static final double MUD_SPEED_MULTIPLIER = 0.85;
 
-        // Map 2: Dòng chảy biển (CurrentField / CurrentZone)
+        // Map 2: Dòng chảy biển (CurrentField / CurrentZone), Xoáy nước, Tảo bẹ, Bong bóng & Sinh vật biển
         public static final double CURRENT_FAST_THRESHOLD = 0.56;
         public static final double CURRENT_SLOW_THRESHOLD = 0.34;
+        public static final double WHIRLPOOL_THRESHOLD = 0.22;
         public static final float CURRENT_FAST_MULTIPLIER = 1.4f;
         public static final float CURRENT_SLOW_MULTIPLIER = 0.6f;
         public static final double CURRENT_FAST_PUSH_SPEED = 45.0;
         public static final double CURRENT_SLOW_PUSH_SPEED = 25.0;
+        public static final double KELP_SPEED_MULTIPLIER = 0.90;
+        public static final double PROP_KELP_RADIUS = 62.0;
+        public static final double BUBBLE_VENT_RADIUS = 32.0;
+        public static final double BUBBLE_VENT_STAMINA_REGEN = 18.0;
+        public static final double BUBBLE_VENT_SPEED_BOOST = 1.18;
+        public static final int JELLYFISH_TARGET_COUNT = 5;
+        public static final int JELLYFISH_DAMAGE = 10;
+        public static final double JELLYFISH_STUN_DURATION = 0.40;
+        public static final int JELLYFISH_EXP = 8;
 
-        // Map 3: Núi lửa (VolcanoStage / LavaField)
+        // Map 3: Núi lửa (VolcanoStage / LavaField / ThermalVent)
         public static final double LAVA_THRESHOLD = 0.62;
         public static final double LAVA_SPAWN_SAFE_RADIUS = 320.0;
         public static final double LAVA_SAFE_FADE_RADIUS = 80.0;
         public static final double VOLCANIC_ROCK_DENSITY = 0.022;
         public static final double PROP_VOLCANIC_ROCK_RADIUS = 26.0;
-        public static final int LAVA_DAMAGE = 9;
+        public static final int LAVA_DAMAGE = 7;
         public static final double LAVA_TICK_INTERVAL = 0.70;
         public static final double LAVA_BURN_FLASH_DURATION = 0.45;
+        public static final double THERMAL_VENT_RADIUS = 34.0;
+        public static final int THERMAL_VENT_DAMAGE = 6;
+        public static final double THERMAL_VENT_TICK_INTERVAL = 0.55;
     }
 }

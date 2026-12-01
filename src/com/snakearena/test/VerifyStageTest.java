@@ -48,8 +48,8 @@ public class VerifyStageTest {
         check("forest khong phai the gioi nuoc", !forest.isWaterWorld());
         check("ocean la the gioi nuoc", ocean.isWaterWorld());
         check("forest ca sau ban dau 6", forest.getInitialCrocodiles() == 6);
-        check("ocean ca sau ban dau 8", ocean.getInitialCrocodiles() == 8);
-        check("ocean ca sau toi da 9", ocean.getTargetCrocodiles() == 9);
+        check("ocean ca sau ban dau 5", ocean.getInitialCrocodiles() == 5);
+        check("ocean ca sau toi da 6", ocean.getTargetCrocodiles() == 6);
 
         // 3. Đăng ký
         check("id la khong hop le -> man 1", StageRegistry.get(99).getId() == 1);

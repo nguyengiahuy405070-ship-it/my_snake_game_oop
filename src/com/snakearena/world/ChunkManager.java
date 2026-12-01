@@ -240,13 +240,53 @@ public class ChunkManager {
                         if (dist <= prop.getRadius()) {
                             return true;
                         }
-                    } else if (prop.getType() == WorldProp.Type.BUSH || prop.getType() == WorldProp.Type.CAVE) {
+                    } else if (prop.getType() == WorldProp.Type.BUSH || prop.getType() == WorldProp.Type.CAVE
+                            || prop.getType() == WorldProp.Type.KELP) {
                         double dist = Math.hypot(x - prop.getX(), y - prop.getY());
                         if (dist < prop.getRadius() + 12.0) {
                             return true;
                         }
                     }
                 }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Kiểm tra tọa độ (x, y) có đang ở trong rừng tảo bẹ (KELP) trên Map 2 hay không.
+     */
+    public boolean isInKelp(double x, double y) {
+        if (!stage.isWaterWorld()) return false;
+        int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
+        int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                Chunk chunk = chunks.get(getChunkKey(cx + dx, cy + dy));
+                if (chunk == null) continue;
+                for (WorldProp prop : chunk.getProps()) {
+                    if (prop.getType() == WorldProp.Type.KELP
+                            && Math.hypot(x - prop.getX(), y - prop.getY()) <= prop.getRadius()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Kiểm tra tọa độ (x, y) có đang đi qua mạch bong bóng khí (BubbleVent) trên Map 2 hay không.
+     */
+    public boolean isInBubbleVent(double x, double y) {
+        if (!stage.isWaterWorld()) return false;
+        int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
+        int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
+        Chunk chunk = chunks.get(getChunkKey(cx, cy));
+        if (chunk == null) return false;
+        for (BubbleVent vent : chunk.getBubbleVents()) {
+            if (vent.contains(x, y)) {
+                return true;
             }
         }
         return false;
@@ -300,6 +340,32 @@ public class ChunkManager {
     public boolean isOnLava(double x, double y) {
         if (!stage.hasLava()) return false;
         return LavaField.isLavaAtSnapped(x, y, worldNoise);
+    }
+
+    /**
+     * Kiểm tra tọa độ (x, y) có nằm trên dải bùn ướt ven hồ ở màn có hồ (Map 1) hay không.
+     */
+    public boolean isInMud(double x, double y) {
+        if (!stage.hasLakes()) return false;
+        double pot = Chunk.getWaterPotential(x, y, worldNoise, stage);
+        return pot <= 0.0 && pot >= -0.032;
+    }
+
+    /**
+     * Kiểm tra tọa độ (x, y) có đang đứng trên mạch nứt phun nhiệt đang hoạt động ở Map 3 hay không.
+     */
+    public boolean isOnActiveThermalVent(double x, double y) {
+        if (!stage.hasLava()) return false;
+        int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
+        int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
+        Chunk chunk = chunks.get(getChunkKey(cx, cy));
+        if (chunk == null) return false;
+        for (ThermalVent vent : chunk.getThermalVents()) {
+            if (vent.isErupting() && vent.contains(x, y)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public FastNoise getWorldNoise() {

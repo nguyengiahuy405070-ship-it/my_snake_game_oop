@@ -211,6 +211,37 @@ public class VerifyTerrainTest {
             double moved = Math.hypot(slider.getX() - prevX, slider.getY() - prevY);
             check("Ran truot theo canh vat can khi va cham (khong dong bang)", moved > 0.1);
         }
+
+        // 7. Test ThermalVent & TerrainSampler
+        com.snakearena.world.ThermalVent foundVent = null;
+        outerVent:
+        for (int cx = -6; cx <= 6; cx++) {
+            for (int cy = -6; cy <= 6; cy++) {
+                Chunk c = volcano.getOrCreateChunk(cx, cy);
+                if (!c.getThermalVents().isEmpty()) {
+                    foundVent = c.getThermalVents().get(0);
+                    break outerVent;
+                }
+            }
+        }
+        check("Map 3 sinh duoc ThermalVent", foundVent != null);
+        if (foundVent != null) {
+            // Đẩy pha của vent đến lúc đang phun (>= 4.5s)
+            for (int step = 0; step < 60 && !foundVent.isErupting(); step++) {
+                foundVent.update(0.1);
+            }
+            check("ThermalVent chuyen sang trang thai phun", foundVent.isErupting());
+            check("isOnActiveThermalVent == true khi dang phun",
+                    volcano.isOnActiveThermalVent(foundVent.getX(), foundVent.getY()));
+        }
+        check("TerrainSampler (0,0) Map 3 la LAND",
+                com.snakearena.world.TerrainSampler.sampleTile(volcano, 0, 0)
+                        == com.snakearena.world.TerrainSampler.TileKind.LAND);
+        if (!Double.isNaN(lavaX)) {
+            check("TerrainSampler diem dung nham la LAVA",
+                    com.snakearena.world.TerrainSampler.sampleTile(volcano, lavaX, lavaY)
+                            == com.snakearena.world.TerrainSampler.TileKind.LAVA);
+        }
         volcano.clear();
 
         System.out.println("Dat: " + passed + "  |  Sai: " + failed);

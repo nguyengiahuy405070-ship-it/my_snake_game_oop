@@ -1026,6 +1026,9 @@ public class LayeredRenderer {
         // ==========================================
         // LỚP 2.5: ĐÀN CÁ HẬU CẢNH BIỂN SÂU (Map 2 Background Fish Schools)
         // ==========================================
+        if (stage.isWaterWorld()) {
+            OceanRenderer.renderSunRays(g2d, viewW, viewH, ambientTimer);
+        }
         if (stageId == 2) {
             renderBackgroundFishSchools(g2d, viewW, viewH, ambientTimer);
         }
@@ -1484,6 +1487,11 @@ public class LayeredRenderer {
                         drawOceanFish(g, camera, p);
                     } else {
                         drawPrey(g, camera, p);
+                        if (stageId == 3) {
+                            Point2D.Double pp = camera.worldToScreen(p.getX(), p.getY());
+                            g.setColor(new Color(249, 115, 22, 65));
+                            g.fillOval((int) pp.x - 10, (int) pp.y - 8, 20, 14);
+                        }
                     }
                 }
                 case 2 -> drawCrocodile(g, camera, (Crocodile) item.ref);
@@ -1538,6 +1546,7 @@ public class LayeredRenderer {
             }
             case WALL -> drawWall(g, pos.x, pos.y, prop.getWidth(), prop.getHeight());
             case VOLCANIC_ROCK -> LavaRenderer.drawVolcanicRock(g, pos.x, pos.y, prop.getWidth(), prop.getHeight(), prop.getVariant());
+            case KELP -> OceanRenderer.drawKelp(g, pos.x, pos.y, prop.getWidth(), prop.getHeight(), prop.getX(), prop.getY(), player, ambientTimer);
             case BUSH -> {
                 double swayPhase = prop.getX() * 0.04 + prop.getY() * 0.06;
                 if (stageId == 2) {
@@ -1845,9 +1854,15 @@ public class LayeredRenderer {
         double curvature = croc.getSpineCurvature();
         boolean onLand = croc.isOnLand();
         boolean isLunging = croc.isLunging();
+        boolean isTelegraphing = croc.isTelegraphing();
         boolean isStalking = croc.isStalking();
 
         // 1. Hiệu ứng nước / bóng trên cạn
+        if (isTelegraphing) {
+            int pulse = (int) (Math.sin(croc.getAnimTimer() * 28.0) * 6.0);
+            g.setColor(new Color(239, 68, 68, 175));
+            g.drawOval(-46 - pulse / 2, -20 - pulse / 2, 92 + pulse, 40 + pulse);
+        }
         if (!onLand) {
             double wag = Math.sin(swimPhase) * 3.5;
             // Vệt rẽ sóng chữ V phía trước mõm và quanh thân
@@ -1981,8 +1996,8 @@ public class LayeredRenderer {
         // Mắt trái (hướng lên trên màn hình)
         g.setColor(new Color(20, 83, 45)); // Hốc mắt vảy
         g.fillOval(eyeX - 1, eyeY - 1, 6, 6);
-        if (isLunging) {
-            g.setColor(new Color(239, 68, 68)); // Đỏ rực cuồng nộ
+        if (isLunging || isTelegraphing) {
+            g.setColor(new Color(239, 68, 68)); // Đỏ rực cảnh báo / cuồng nộ
         } else if (isStalking) {
             g.setColor(new Color(250, 204, 21)); // Vàng rực rình rập
         } else {
@@ -1997,7 +2012,7 @@ public class LayeredRenderer {
         int eyeY2 = 2 + bobY;
         g.setColor(new Color(20, 83, 45));
         g.fillOval(eyeX - 1, eyeY2 - 1, 6, 6);
-        if (isLunging) {
+        if (isLunging || isTelegraphing) {
             g.setColor(new Color(239, 68, 68));
         } else if (isStalking) {
             g.setColor(new Color(250, 204, 21));
@@ -7810,14 +7825,14 @@ public class LayeredRenderer {
         // ==========================================
         // DÒNG 2: BẢNG KỸ NĂNG CÓ ICON PIXEL, PHÍM VÀ HỒI CHIÊU
         // ==========================================
-        // Chiêu 1: Phun độc [Q / Chuột Phải] (25 MP)
+        // Chiêu 1: Phun độc [Q / Chuột Phải]
         boolean canSpit = curMp >= Config.SnakeConfig.VENOM_SPIT_MANA;
-        drawSkillSlot(g, 14, 30, 22, "Q", "Phun Độc", "(25MP)", true, 1, canSpit,
+        drawSkillSlot(g, 14, 30, 22, "Q", "Phun Độc", "(" + Config.SnakeConfig.VENOM_SPIT_MANA + "MP)", true, 1, canSpit,
                 player.getVenomCooldownTimer(), 0.45, 0);
 
         // Chiêu 2: Rung đuôi [E / F] (35 MP, Yêu cầu Cấp 2)
         boolean canRattle = curMp >= Config.SnakeConfig.RATTLE_TAIL_MANA && player.getRattleCooldownTimer() <= 0;
-        drawSkillSlot(g, 185, 30, 22, "E", "Rung Đuôi", "(35MP)", level >= 2, 2, canRattle,
+        drawSkillSlot(g, 185, 30, 22, "E", "Rung Đuôi", "(" + Config.SnakeConfig.RATTLE_TAIL_MANA + "MP)", level >= 2, 2, canRattle,
                 player.getRattleCooldownTimer(), Config.SnakeConfig.RATTLE_TAIL_COOLDOWN, 1);
 
         // Chiêu 3: Lướt Dash [SPACE] (Cấp 2+)
@@ -7831,7 +7846,9 @@ public class LayeredRenderer {
 
         // Trạng thái ẩn nấp / bơi / con mồi sống bên góc phải
         if (player.isHidden()) {
-            drawOutlinedPixelString(g, "[ẨN NẤP] +4 HP/s | +25 MP/s", viewW - 250, 32,
+            drawOutlinedPixelString(g,
+                    "[ẨN NẤP] +" + Config.SnakeConfig.HIDING_HEAL_PER_SEC + " HP/s | +" + (int) Config.SnakeConfig.HIDING_MANA_RECOVERY + " MP/s",
+                    viewW - 250, 32,
                     new Color(134, 239, 172), HUD_TEXT_OUTLINE, FONT_PIXEL_LABEL, FONT_HUD_LABEL);
         } else if (player.isInWater()) {
             drawOutlinedPixelString(g, "[ĐANG BƠI] Cẩn thận Cá Sấu!", viewW - 250, 32,
@@ -8023,18 +8040,18 @@ public class LayeredRenderer {
 
     public int getHoveredCardOption(int viewW, int viewH, Point mousePos) {
         if (mousePos == null) return 0;
-        int cardW = 220;
-        int cardH = 270;
-        int gap = 24;
-        int totalW = cardW * 3 + gap * 2;
+        int cardW = 190;
+        int cardH = 260;
+        int gap = 16;
+        int totalW = cardW * 4 + gap * 3;
         int startX = (viewW - totalW) / 2;
         int startY = (viewH - cardH) / 2 + 20;
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             int cx = startX + i * (cardW + gap);
             Rectangle r = new Rectangle(cx, startY, cardW, cardH);
             if (r.contains(mousePos)) {
-                return i + 1; // 1, 2, hoặc 3
+                return i + 1; // 1, 2, 3, hoặc 4
             }
         }
         return 0;
@@ -8056,15 +8073,15 @@ public class LayeredRenderer {
 
         g.setFont(FONT_HUD_LABEL);
         g.setColor(new Color(203, 213, 225));
-        String sub = "Nhấn phím [1], [2], [3] hoặc CLICK CHUỘT vào thẻ bài để xác nhận lựa chọn";
+        String sub = "Nhấn phím [1], [2], [3], [4] hoặc CLICK CHUỘT vào thẻ bài để xác nhận";
         int sw = g.getFontMetrics().stringWidth(sub);
         g.drawString(sub, (viewW - sw) / 2, (viewH / 2) - 130);
 
-        // 3. Ba Thẻ Thuộc Tính Nâng Cấp
-        int cardW = 220;
-        int cardH = 270;
-        int gap = 24;
-        int totalW = cardW * 3 + gap * 2;
+        // 3. Bốn Thẻ Thuộc Tính Nâng Cấp
+        int cardW = 190;
+        int cardH = 260;
+        int gap = 16;
+        int totalW = cardW * 4 + gap * 3;
         int startX = (viewW - totalW) / 2;
         int startY = (viewH - cardH) / 2 + 20;
 
@@ -8075,10 +8092,10 @@ public class LayeredRenderer {
                 "⚡ TỐC ĐỘ DI CHUYỂN",
                 "TĂNG TỐC CHẠY CƠ BẢN",
                 new String[]{
-                        "• +25 px/s Tốc độ cơ bản",
-                        "• +35 px/s Tốc độ bơi & sprint",
+                        "• +40 px/s Tốc độ cơ bản",
+                        "• +50 px/s Tốc độ bơi & sprint",
                         "• Uốn lượn thần tốc, né đòn",
-                        "• Dễ dàng rượt đuổi con mồi"
+                        "• Bắt kịp & vượt mặt Rắn AI"
                 },
                 new Color(56, 189, 248),
                 hoveredOption == 1
@@ -8089,10 +8106,10 @@ public class LayeredRenderer {
                 "⚔ UY LỰC ĐỘC TỐ",
                 "TĂNG DAME CHIÊU THỨC",
                 new String[]{
-                        "• +15 Sát thương Phun Độc",
-                        "• +4 Sát thương DoT rút độc",
-                        "• +20 Sát thương Rung Đuôi",
-                        "• Bào mòn và hạ Boss cực nhanh"
+                        "• +10 Sát thương Phun Độc",
+                        "• +3 Sát thương DoT rút độc",
+                        "• +10 Sát thương Rung Đuôi",
+                        "• Bào mòn và hạ Boss hiệu quả"
                 },
                 new Color(192, 132, 252),
                 hoveredOption == 2
@@ -8105,11 +8122,25 @@ public class LayeredRenderer {
                 new String[]{
                         "• +60 Máu tối đa (Max HP)",
                         "• Hồi phục +35 Máu tức thì",
-                        "• Hồi phục +40 Mana khẩn cấp",
+                        "• Hồi đầy bình Mana hiện tại",
                         "• Trở thành pháo đài sinh tồn"
                 },
                 new Color(74, 222, 128),
                 hoveredOption == 3
+        );
+
+        // Card 4: Tăng Mana Tối Đa (+30%)
+        drawUpgradeCard(g, startX + (cardW + gap) * 3, startY, cardW, cardH, 4,
+                "💧 NGUỒN NĂNG LƯỢNG",
+                "TĂNG MAX MANA +30%",
+                new String[]{
+                        "• +30% Mana tối đa",
+                        "• Hồi đầy 100% Mana tức thì",
+                        "• Thoải mái spam chiêu đánh Boss",
+                        "• Không lo cạn Mana giữa trận"
+                },
+                new Color(96, 165, 250),
+                hoveredOption == 4
         );
     }
 

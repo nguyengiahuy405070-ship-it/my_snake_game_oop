@@ -171,4 +171,41 @@ public final class LavaField {
         int b = (int) (b1 + (b2 - b1) * ct);
         return (0xFF << 24) | (r << 16) | (g << 8) | b;
     }
+
+    /**
+     * Sinh các mạch nứt phun nhiệt (ThermalVent) thưa trên nền đá khô của Map 3.
+     */
+    public static void populateThermalVents(
+            double worldX, double worldY, int chunkSize,
+            FastNoise worldNoise, FastNoise.Mulberry32 rng,
+            List<WorldProp> props, List<ThermalVent> outVents) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            double vx = worldX + 48.0 + rng.nextFloat() * (chunkSize - 96.0);
+            double vy = worldY + 48.0 + rng.nextFloat() * (chunkSize - 96.0);
+            if (Math.hypot(vx - Config.Terrain.SPAWN_X, vy - Config.Terrain.SPAWN_Y)
+                    < Config.Terrain.LAVA_SPAWN_SAFE_RADIUS * 0.85) {
+                continue;
+            }
+            if (getLavaPotential(vx, vy, worldNoise) > -0.18) continue;
+            if (rng.nextFloat() > 0.35) continue;
+
+            boolean blocked = false;
+            for (WorldProp p : props) {
+                if (Math.hypot(p.getX() - vx, p.getY() - vy) < p.getRadius() + Config.Terrain.THERMAL_VENT_RADIUS + 20.0) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+            for (ThermalVent tv : outVents) {
+                if (Math.hypot(tv.getX() - vx, tv.getY() - vy) < 160.0) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (!blocked) {
+                outVents.add(new ThermalVent(vx, vy, rng.nextFloat() * 6.0));
+            }
+        }
+    }
 }

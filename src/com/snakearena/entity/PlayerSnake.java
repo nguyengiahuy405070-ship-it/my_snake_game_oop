@@ -52,6 +52,7 @@ public class PlayerSnake extends Snake {
 
         useMana(Config.SnakeConfig.VENOM_SPIT_MANA);
         venomCooldownTimer = 0.45; // Cooldown 0.45s
+        revealFor(2.5);
 
         double spawnX = x + Math.cos(angle) * 18.0;
         double spawnY = y + Math.sin(angle) * 18.0;
@@ -89,6 +90,7 @@ public class PlayerSnake extends Snake {
 
         useMana(Config.SnakeConfig.RATTLE_TAIL_MANA);
         rattleCooldownTimer = Config.SnakeConfig.RATTLE_TAIL_COOLDOWN;
+        revealFor(2.5);
 
         // Vị trí phát sóng từ đuôi rắn (hoặc tâm thân rắn)
         SnakeSegment tail = segments.get(segments.size() - 1);
