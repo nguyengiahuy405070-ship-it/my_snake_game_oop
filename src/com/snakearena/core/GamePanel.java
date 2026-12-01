@@ -127,7 +127,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         addMouseMotionListener(this);
 
         initGameWorld();
-        gameState = GameState.MAIN_MENU;
+        setGameState(GameState.MAIN_MENU);
 
         initLogicBuffer();
         startGameLoop();
@@ -243,6 +243,30 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         return new Point(lx, ly);
     }
 
+    /**
+     * Chuyen trang thai game va dong bo nhac nen theo trang thai moi.
+     * Tu PAUSED sang PLAYING thi tiep tuc nhac; cac truong hop khac phat nhac map tu dau.
+     */
+    private void setGameState(GameState nextState) {
+        GameState previousState = gameState;
+        gameState = nextState;
+
+        switch (nextState) {
+            case PLAYING -> {
+                if (previousState == GameState.PAUSED) {
+                    SoundManager.resumeBackgroundMusic();
+                } else {
+                    SoundManager.playBackgroundMusic(stage.getBackgroundMusicPath());
+                }
+            }
+            case PAUSED, VICTORY, DEFEAT ->
+                    SoundManager.pauseBackgroundMusic();
+
+            case MAIN_MENU, STAGE_SELECT, HOW_TO_PLAY ->
+                    SoundManager.stopBackgroundMusic();
+        }
+    }
+
     public void startStage(int stageId) {
         currentStage = stageId;
         stage = StageRegistry.get(stageId);
@@ -256,7 +280,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         isGameOver = false;
         isLevelUpSelecting = false;
         initGameWorld();
-        gameState = GameState.PLAYING;
+        setGameState(GameState.PLAYING);
     }
 
     /** Tập các boss đã bị hạ gục trong màn hiện tại (để Stage kiểm tra điều kiện thắng). */
@@ -442,7 +466,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         if (isLevelUpSelecting) return;
 
         if (player.getHealth() <= 0) {
-            gameState = GameState.DEFEAT;
+            setGameState(GameState.DEFEAT);
             SoundManager.playGameOver();
             return;
         }
@@ -590,7 +614,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
                 // Kiểm tra điều kiện Chiến Thắng: tất cả boss của màn đã bị hạ (do Stage quyết định)
                 if (stage.isCleared(getDefeatedBosses())) {
-                    gameState = GameState.VICTORY;
+                    setGameState(GameState.VICTORY);
                     SoundManager.playVictory();
                     Color victoryColor = stage.getAccentColor();
                     texts.spawn(player.getX(), player.getY() - 80, stage.getVictoryMessage(), victoryColor, 5.0, 24);
@@ -944,7 +968,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
         // Kiểm tra Game Over / Defeat
         if (player.getHealth() <= 0) {
-            gameState = GameState.DEFEAT;
+            setGameState(GameState.DEFEAT);
             SoundManager.playGameOver();
         }
     }
@@ -1076,20 +1100,20 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         if (code == KeyEvent.VK_ESCAPE) {
             if (gameState == GameState.HOW_TO_PLAY || gameState == GameState.STAGE_SELECT) {
                 SoundManager.playButtonClick();
-                gameState = GameState.MAIN_MENU;
+                setGameState(GameState.MAIN_MENU);
                 return;
             } else if (gameState == GameState.PLAYING) {
                 SoundManager.playButtonClick();
-                gameState = GameState.PAUSED;
+                setGameState(GameState.PAUSED);
                 pauseMenuIndex = 0;
                 return;
             } else if (gameState == GameState.PAUSED) {
                 SoundManager.playButtonClick();
-                gameState = GameState.PLAYING;
+                setGameState(GameState.PLAYING);
                 return;
             } else if (gameState == GameState.VICTORY || gameState == GameState.DEFEAT) {
                 SoundManager.playButtonClick();
-                gameState = GameState.MAIN_MENU;
+                setGameState(GameState.MAIN_MENU);
                 return;
             }
         }
@@ -1119,7 +1143,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 player.rattleTail(aiSnakes, bosses, preys, crocodiles, particles, texts, camera);
             } else if (code == KeyEvent.VK_P) {
                 SoundManager.playButtonClick();
-                gameState = GameState.PAUSED;
+                setGameState(GameState.PAUSED);
                 pauseMenuIndex = 0;
             }
 
@@ -1160,7 +1184,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             if (code == KeyEvent.VK_R || code == KeyEvent.VK_SPACE) {
                 startStage(currentStage);
             } else if (code == KeyEvent.VK_M) {
-                gameState = GameState.MAIN_MENU;
+                setGameState(GameState.MAIN_MENU);
             }
         }
     }
@@ -1169,7 +1193,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         switch (action) {
             case LayeredRenderer.PAUSE_BTN_RESUME -> {
                 SoundManager.playButtonClick();
-                gameState = GameState.PLAYING;
+                setGameState(GameState.PLAYING);
             }
             case LayeredRenderer.PAUSE_BTN_RESTART -> {
                 SoundManager.playButtonClick();
@@ -1177,11 +1201,11 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             }
             case LayeredRenderer.PAUSE_BTN_CHANGE_MAP -> {
                 SoundManager.playButtonClick();
-                gameState = GameState.STAGE_SELECT;
+                setGameState(GameState.STAGE_SELECT);
             }
             case LayeredRenderer.PAUSE_BTN_EXIT -> {
                 SoundManager.playButtonClick();
-                gameState = GameState.MAIN_MENU;
+                setGameState(GameState.MAIN_MENU);
             }
         }
     }
@@ -1222,12 +1246,13 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                         startStage(1);
                     } else if (btn == LayeredRenderer.MENU_BTN_STAGE) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.STAGE_SELECT;
+                        setGameState(GameState.STAGE_SELECT);
                     } else if (btn == LayeredRenderer.MENU_BTN_GUIDE) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.HOW_TO_PLAY;
+                        setGameState(GameState.HOW_TO_PLAY);
                     } else if (btn == LayeredRenderer.MENU_BTN_EXIT) {
                         SoundManager.playButtonClick();
+                        SoundManager.shutdown();
                         System.exit(0);
                     }
                     return;
@@ -1236,7 +1261,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                     int card = renderer.getHoveredStageCard(w, h, pt);
                     if (card == 99) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.MAIN_MENU;
+                        setGameState(GameState.MAIN_MENU);
                     } else if (card > 0) {
                         Stage selected = StageRegistry.get(card);
                         if (selected != null && selected.getId() == card && selected.isPlayable()) {
@@ -1249,7 +1274,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 case HOW_TO_PLAY -> {
                     if (renderer.isHoveredHowToPlayClose(w, h, pt)) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.MAIN_MENU;
+                        setGameState(GameState.MAIN_MENU);
                     }
                     return;
                 }
@@ -1260,10 +1285,10 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                         startStage(currentStage);
                     } else if (btn == 2) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.STAGE_SELECT;
+                        setGameState(GameState.STAGE_SELECT);
                     } else if (btn == 3) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.MAIN_MENU;
+                        setGameState(GameState.MAIN_MENU);
                     }
                     return;
                 }
@@ -1274,10 +1299,10 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                         startStage(currentStage);
                     } else if (btn == 2) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.STAGE_SELECT;
+                        setGameState(GameState.STAGE_SELECT);
                     } else if (btn == 3) {
                         SoundManager.playButtonClick();
-                        gameState = GameState.MAIN_MENU;
+                        setGameState(GameState.MAIN_MENU);
                     }
                     return;
                 }

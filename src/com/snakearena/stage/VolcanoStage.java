@@ -12,6 +12,10 @@ import java.awt.Color;
 public class VolcanoStage extends Stage {
 
     @Override public int getId() { return 3; }
+    @Override
+    public String getBackgroundMusicPath() {
+        return "/audio/volcano.wav";
+    }
     @Override public String getName() { return "Núi Lửa"; }
     @Override public String getDescription() {
         return "Vùng đất dung nham rực lửa và sào huyệt của Rồng Hư Không.";
