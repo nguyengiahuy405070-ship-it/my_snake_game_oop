@@ -23,8 +23,8 @@ public class OceanStage extends Stage {
     @Override public boolean isWaterWorld() { return true; }
     @Override public boolean hasCurrentZones() { return true; }
 
-    @Override public int getInitialCrocodiles() { return 8; }
-    @Override public int getTargetCrocodiles() { return 9; }
+    @Override public int getInitialCrocodiles() { return 5; }
+    @Override public int getTargetCrocodiles() { return 6; }
 
     @Override public String getAerialWarning() { return "⚠ HẢI ÂU ĐANG KHÓA TỌA ĐỘ VỒ MỒI!"; }
     @Override public Color getAerialWarningColor() { return new Color(56, 189, 248); }

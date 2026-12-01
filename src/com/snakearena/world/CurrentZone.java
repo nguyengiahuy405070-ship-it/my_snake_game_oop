@@ -3,8 +3,7 @@ package com.snakearena.world;
 import com.snakearena.core.Config;
 
 /**
- * Đại diện cho một vùng dòng chảy trên bản đồ biển (Map 2).
- * Lưu vùng hình chữ nhật, vector hướng chảy (dx, dy) và hệ số tốc độ (speedMultiplier).
+ * Đại diện cho một vùng dòng chảy hoặc xoáy nước trên bản đồ biển (Map 2).
  */
 public class CurrentZone {
     private final double x;
@@ -14,8 +13,14 @@ public class CurrentZone {
     private final double dx;
     private final double dy;
     private final float speedMultiplier;
+    private final boolean whirlpool;
 
     public CurrentZone(double x, double y, double width, double height, double dx, double dy, float speedMultiplier) {
+        this(x, y, width, height, dx, dy, speedMultiplier, false);
+    }
+
+    public CurrentZone(double x, double y, double width, double height, double dx, double dy,
+                       float speedMultiplier, boolean whirlpool) {
         this.x = x;
         this.y = y;
         this.width = width;
@@ -29,6 +34,7 @@ public class CurrentZone {
             this.dy = 0.0;
         }
         this.speedMultiplier = speedMultiplier;
+        this.whirlpool = whirlpool;
     }
 
     public boolean contains(double px, double py) {
@@ -41,6 +47,7 @@ public class CurrentZone {
                 : Config.Terrain.CURRENT_SLOW_PUSH_SPEED;
     }
 
+    public boolean isWhirlpool() { return whirlpool; }
     public double getX() { return x; }
     public double getY() { return y; }
     public double getWidth() { return width; }

@@ -26,6 +26,7 @@ public class Crocodile {
     private boolean alive = true;
 
     private double attackCooldown = 0.0;
+    private double lungeTelegraphTimer = 0.0;
     private double lungeTimer = 0.0;
     private double stunTimer = 0.0;
     private double animTimer = 0.0;
@@ -36,10 +37,16 @@ public class Crocodile {
     private double poisonTickTimer = 0.0;
     private int poisonDmgPerTick = 0;
 
-    // Trạng thái hành vi
+    // Trạng thái hành vi & lãnh thổ
     private boolean isStalking = false;
     private boolean isLunging = false;
+    private boolean lungeHitApplied = false;
     private boolean onLand = false;
+    private double homeX;
+    private double homeY;
+    private double chaseTimer = 0.0;
+    private double giveUpCooldown = 0.0;
+    private double patrolTimer = 1.5;
 
     // Tham số hoạt ảnh chuyển động mềm mại & linh hoạt
     private double walkPhase = 0.0;
@@ -49,6 +56,8 @@ public class Crocodile {
     public Crocodile(double x, double y) {
         this.x = x;
         this.y = y;
+        this.homeX = x;
+        this.homeY = y;
         this.angle = Math.random() * Math.PI * 2.0;
         this.targetAngle = this.angle;
         this.maxHealth = Config.Ecosystem.CROCODILE_MAX_HP;
@@ -84,69 +93,131 @@ public class Crocodile {
         if (attackCooldown > 0) {
             attackCooldown -= dt;
         }
+        if (giveUpCooldown > 0) {
+            giveUpCooldown -= dt;
+        }
 
+        boolean isWaterWorld = world.getStage().isWaterWorld();
         double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
-        boolean playerInWater = player.isAlive() && player.isInWater() && !player.isHidden();
-        boolean playerNearShore = player.isAlive() && !player.isHidden() && distToPlayer < 240.0;
+        double distFromHome = Math.hypot(x - homeX, y - homeY);
+        boolean inCrocTerritory = isWaterWorld
+                ? (!player.isInWater() || com.snakearena.world.Chunk.getWaterPotential(
+                        player.getX(), player.getY(), world.getWorldNoise(), world.getStage()) < 0.16)
+                : (player.isInWater() || world.isInMud(player.getX(), player.getY()));
 
-        // 1. Phán đoán hành vi: Rình rập nếu người chơi ở dưới nước hoặc ven bờ
-        if ((playerInWater || playerNearShore) && distToPlayer < Config.Ecosystem.CROCODILE_AGGRO_RADIUS) {
+        double effectiveAggro = inCrocTerritory
+                ? (Config.Ecosystem.CROCODILE_AGGRO_RADIUS + 150.0)
+                : 380.0;
+        double maxChaseTime = inCrocTerritory ? 9.5 : 4.0;
+        double maxLeashDist = inCrocTerritory ? 1200.0 : 800.0;
+
+        boolean canChase = giveUpCooldown <= 0
+                && player.isAlive()
+                && !player.isHidden()
+                && distToPlayer < effectiveAggro
+                && distFromHome < maxLeashDist;
+
+        // 1. Phán đoán hành vi: Bám đuổi vừa phải ngoài vùng, bám dai và nhanh hơn khi người chơi vào địa phận
+        if (canChase) {
             isStalking = true;
-            targetAngle = Math.atan2(player.getY() - y, player.getX() - x);
-
-            // Mở rộng miệng chuẩn bị táp khi tiếp cận con mồi
-            if (distToPlayer < 90.0) {
-                jawOpen = Math.min(1.0, jawOpen + dt * 6.0);
-            } else {
-                jawOpen = Math.max(0.0, jawOpen - dt * 3.0);
-            }
-
-            // Tấn công cắn xé (Lunge Snap) khi tiếp cận rất gần
-            if (distToPlayer < 52.0 && attackCooldown <= 0) {
-                isLunging = true;
-                lungeTimer = 0.45;
-                attackCooldown = 1.7;
-                speed = Config.Ecosystem.CROCODILE_LUNGE_SPEED;
-                jawOpen = 1.0;
-
-                // Gây sát thương lên người chơi
-                if (player.takeDamage(Config.Ecosystem.CROCODILE_DAMAGE, camera)) {
-                    jawOpen = 0.1; // Cắn sập hàm cực mạnh!
-                    if (texts != null) {
-                        texts.spawn(player.getX(), player.getY() - 32, "⚔ CÁ SẤU ĐỚP CẮN (-" + Config.Ecosystem.CROCODILE_DAMAGE + " HP)!", new Color(239, 68, 68), 2.0, 16);
-                    }
-                    if (particles != null) {
-                        if (!onLand) {
-                            particles.spawnWaterBubble(x, y);
-                            particles.spawnWaterBubble(player.getX(), player.getY());
-                        }
-                        particles.spawnTrapSparks(x, y);
-                    }
-                    SoundManager.playHit();
-                    if (camera != null) camera.shake(9.0);
-                }
-            } else if (lungeTimer > 0) {
-                lungeTimer -= dt;
-                speed = Config.Ecosystem.CROCODILE_LUNGE_SPEED;
-            } else {
+            chaseTimer += dt;
+            if (chaseTimer >= maxChaseTime) {
+                isStalking = false;
                 isLunging = false;
-                speed = Config.Ecosystem.CROCODILE_SPEED;
+                chaseTimer = 0.0;
+                giveUpCooldown = inCrocTerritory ? 2.0 : 2.5;
+                targetAngle = Math.atan2(homeY - y, homeX - x);
+            } else {
+                targetAngle = Math.atan2(player.getY() - y, player.getX() - x);
+
+                // Mở rộng miệng chuẩn bị táp khi tiếp cận con mồi
+                if (distToPlayer < 150.0) {
+                    jawOpen = Math.min(1.0, jawOpen + dt * 6.0);
+                } else {
+                    jawOpen = Math.max(0.0, jawOpen - dt * 3.0);
+                }
+
+                // Chuẩn bị lao vồ (0.4s telegraph) rồi mới lao (lunge) với cooldown 2.5s
+                double lungeMult = isWaterWorld ? 0.98 : 1.12;
+                if (distToPlayer < 128.0 && attackCooldown <= 0 && lungeTimer <= 0 && lungeTelegraphTimer <= 0) {
+                    lungeTelegraphTimer = 0.40;
+                    jawOpen = 1.0;
+                    if (!onLand && particles != null) {
+                        particles.spawnWaterBubble(x, y);
+                    }
+                }
+
+                if (lungeTelegraphTimer > 0) {
+                    lungeTelegraphTimer -= dt;
+                    isLunging = false;
+                    jawOpen = 1.0;
+                    speed = Config.Ecosystem.CROCODILE_SPEED * 0.45;
+                    if (!onLand && particles != null && Math.random() < 0.35) {
+                        particles.spawnWaterBubble(x, y);
+                    }
+                    if (lungeTelegraphTimer <= 0) {
+                        isLunging = true;
+                        lungeHitApplied = false;
+                        lungeTimer = 0.45;
+                        attackCooldown = 2.5;
+                        speed = Config.Ecosystem.CROCODILE_LUNGE_SPEED * lungeMult;
+                    }
+                } else if (lungeTimer > 0) {
+                    lungeTimer -= dt;
+                    isLunging = true;
+                    speed = Config.Ecosystem.CROCODILE_LUNGE_SPEED * lungeMult;
+                    if (!lungeHitApplied && distToPlayer < 52.0) {
+                        lungeHitApplied = true;
+                        if (player.takeDamage(Config.Ecosystem.CROCODILE_DAMAGE, camera)) {
+                            jawOpen = 0.1;
+                            if (texts != null) {
+                                texts.spawn(player.getX(), player.getY() - 32, "⚔ CÁ SẤU ĐỚP CẮN (-" + Config.Ecosystem.CROCODILE_DAMAGE + " HP)!", new Color(239, 68, 68), 2.0, 16);
+                            }
+                            if (particles != null) {
+                                if (!onLand) {
+                                    particles.spawnWaterBubble(x, y);
+                                    particles.spawnWaterBubble(player.getX(), player.getY());
+                                }
+                                particles.spawnTrapSparks(x, y);
+                            }
+                            SoundManager.playHit();
+                            if (camera != null) camera.shake(9.0);
+                        }
+                    }
+                } else {
+                    isLunging = false;
+                    double chaseMult = isWaterWorld
+                            ? (inCrocTerritory ? 1.26 : 1.14)
+                            : (inCrocTerritory ? 1.48 : 1.34);
+                    speed = Config.Ecosystem.CROCODILE_SPEED * chaseMult;
+                }
             }
         } else {
+            if (isStalking && distFromHome >= maxLeashDist) {
+                giveUpCooldown = 2.5;
+            }
             isStalking = false;
             isLunging = false;
+            chaseTimer = Math.max(0.0, chaseTimer - dt * 1.5);
             jawOpen = Math.max(0.0, jawOpen - dt * 4.0);
-            speed = Config.Ecosystem.CROCODILE_SPEED * 0.55; // Tuần tra bơi lượn linh hoạt
-            if (Math.random() < 0.035) {
-                targetAngle += (Math.random() - 0.5) * 1.8;
+            speed = Config.Ecosystem.CROCODILE_SPEED * (isWaterWorld ? 0.83 : 0.92);
+
+            patrolTimer -= dt;
+            if (patrolTimer <= 0) {
+                patrolTimer = 2.2 + Math.random() * 1.8;
+                if (distFromHome > 650.0) {
+                    targetAngle = Math.atan2(homeY - y, homeX - x) + (Math.random() - 0.5) * 0.6;
+                } else {
+                    targetAngle += (Math.random() - 0.5) * 1.2;
+                }
             }
         }
 
-        // 2. Quay đầu cực kỳ mượt mà và linh hoạt (Agile Turn Rate)
+        // 2. Quay đầu mượt mà và linh hoạt
         double diff = targetAngle - angle;
         while (diff < -Math.PI) diff += Math.PI * 2.0;
         while (diff > Math.PI) diff -= Math.PI * 2.0;
-        double turnSpeed = isLunging ? 8.5 : (isStalking ? 5.5 : 3.2);
+        double turnSpeed = isLunging ? 7.5 : (isStalking ? 4.8 : 3.0);
         if (Math.abs(diff) < turnSpeed * dt) {
             angle = targetAngle;
         } else {
@@ -158,8 +229,7 @@ public class Crocodile {
         spineCurvature += (targetCurvature - spineCurvature) * Math.min(1.0, dt * 7.0);
 
         // 3. Di chuyển lưỡng cư linh hoạt (Amphibious Locomotion)
-        // Khi ở trên cạn hoặc bò lên bờ, tốc độ đạt 75% so với bơi, không bị dừng hay kẹt cứng
-        double moveSpeed = onLand ? (speed * 0.78) : speed;
+        double moveSpeed = onLand ? (speed * (isStalking ? 0.92 : 0.78)) : speed;
         double nextX = x + Math.cos(angle) * moveSpeed * dt;
         double nextY = y + Math.sin(angle) * moveSpeed * dt;
 
@@ -236,6 +306,7 @@ public class Crocodile {
     public void setAlive(boolean alive) { this.alive = alive; }
     public boolean isStalking() { return isStalking; }
     public boolean isLunging() { return isLunging; }
+    public boolean isTelegraphing() { return lungeTelegraphTimer > 0; }
     public double getAnimTimer() { return animTimer; }
     public double getSwimPhase() { return swimPhase; }
     public double getWalkPhase() { return walkPhase; }

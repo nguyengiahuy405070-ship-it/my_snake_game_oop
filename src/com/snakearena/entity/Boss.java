@@ -160,6 +160,11 @@ public class Boss {
     private double poisonTimer = 0.0;
     private double poisonTickTimer = 0.0;
     private int poisonDmgPerTick = 0;
+    private double bushHideTimer = 0.0;
+    private final VoidDragonSkills voidDragonSkills = new VoidDragonSkills();
+    private double pythonCoilProximityTimer = 0.0;
+    private double whirlpoolTelegraphTimer = 0.0;
+    private int oceanSkillCycle = 0;
 
     // Riêng cho Boss Trăn Khổng Lồ & Thần Long: Hệ thống đốt thân Rope Physics cỡ lớn
     private final List<SnakeSegment> segments = new ArrayList<>();
@@ -231,7 +236,7 @@ public class Boss {
             return null;
         }
         if (stageId == 3) {
-            return (level >= 2) ? Type.VOID_DRAGON : null;
+            return (level >= 5) ? Type.VOID_DRAGON : null;
         }
         // Map 1 (Forest): CHỈ có Boss hệ Rừng (Bạch Mao Hùng Lv.2, Thái Cổ Cự Trăn Lv.3)
         if (level == 2) return Type.BEAR;
@@ -332,6 +337,21 @@ public class Boss {
                 }
             }
             return;
+        }
+
+        // Đánh hơi phát hiện người chơi trốn bụi quá 4 giây gần Boss
+        if (player != null && player.isAlive() && player.isHidden()
+                && Math.hypot(player.getX() - x, player.getY() - y) < 650.0) {
+            bushHideTimer += dt;
+            if (bushHideTimer >= 4.0) {
+                bushHideTimer = 0.0;
+                player.revealFor(2.5);
+                if (texts != null) {
+                    texts.spawn(player.getX(), player.getY() - 32, "⚠ BOSS ĐÁNH HƠI PHÁT HIỆN TRONG BỤI!", new Color(251, 146, 60), 1.8, 15);
+                }
+            }
+        } else {
+            bushHideTimer = Math.max(0.0, bushHideTimer - dt * 2.0);
         }
 
         // Khoảng nghỉ 2.0 giây (2000ms) đứng yên hồi Mana áp dụng cho MỌI Boss sau khi ra đòn/kỹ năng
@@ -925,6 +945,12 @@ public class Boss {
 
     private void updateVoidDragon(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
                                   Camera camera, ParticleSystem particles, FloatingTextManager texts, boolean enraged) {
+        if (snakeState == SnakeBossState.CHASE) {
+            voidDragonSkills.update(dt, x, y, angle, enraged, player, projectiles, camera, particles, texts);
+            if (voidDragonSkills.isBusy()) {
+                return;
+            }
+        }
         updateSnakeBoss(
                 dt, player, world, projectiles, camera, particles, texts, enraged,
                 Config.BossConfig.VOID_DRAGON_SPEED,
@@ -1001,6 +1027,31 @@ public class Boss {
                         SoundManager.playEagle();
                         return;
                     }
+                }
+
+                // Kỹ năng Siết Chặt (Coil) của Cự Trăn nếu đứng quá gần > 1.0s (lướt Dash để thoát)
+                if (type == Type.GIANT_PYTHON && !player.isHidden() && distToPlayer < 72.0) {
+                    if (player.isDashing()) {
+                        pythonCoilProximityTimer = 0.0;
+                    } else {
+                        pythonCoilProximityTimer += dt;
+                        if (pythonCoilProximityTimer >= 1.0) {
+                            pythonCoilProximityTimer = 0.0;
+                            player.stun(0.85);
+                            if (player.takeDamage(20, camera)) {
+                                if (texts != null) {
+                                    texts.spawn(player.getX(), player.getY() - 36,
+                                            "CU TRAN SIET CHAT (-20 HP | DASH DE THOAT)!",
+                                            COLOR_PYTHON_ROAR_TEXT, 1.8, 15);
+                                }
+                                if (camera != null) camera.shake(10.0);
+                            }
+                            enterRecoveryState();
+                            return;
+                        }
+                    }
+                } else {
+                    pythonCoilProximityTimer = Math.max(0.0, pythonCoilProximityTimer - dt * 2.0);
                 }
 
                 // Angular Lerp mượt mà
@@ -1306,11 +1357,47 @@ public class Boss {
         if (distToPlayer < 480.0) {
             angle = Math.atan2(player.getY() - y, player.getX() - x);
 
-            // Kỹ năng tầm trung: Sóng Thủy Triều Độc -> nghỉ 2.0s hồi Mana
+            // Xử lý pha telegraph 1.0s của Xoáy Nước (Whirlpool)
+            if (whirlpoolTelegraphTimer > 0.0) {
+                whirlpoolTelegraphTimer -= dt;
+                if (particles != null && Math.random() < 0.5) {
+                    particles.spawnWaterBubble(player.getX(), player.getY());
+                }
+                if (whirlpoolTelegraphTimer <= 0.0) {
+                    if (distToPlayer < 220.0) {
+                        double pullAngle = Math.atan2(y - player.getY(), x - player.getX());
+                        player.knockback(Math.cos(pullAngle) * 110.0, Math.sin(pullAngle) * 110.0);
+                        if (distToPlayer < 135.0 && player.takeDamage(Config.BossConfig.SWAMP_KING_WAVE_DAMAGE, camera)) {
+                            if (texts != null) {
+                                texts.spawn(player.getX(), player.getY() - 36,
+                                        "XOAY NUOC CUON (-" + Config.BossConfig.SWAMP_KING_WAVE_DAMAGE + " HP)!",
+                                        COLOR_OCEAN_SKILL_TEXT, 1.8, 16);
+                            }
+                        }
+                    }
+                    if (particles != null) particles.spawnShockwaveRing(x, y);
+                    if (camera != null) camera.shake(11.0);
+                    enterRecoveryState();
+                    return;
+                }
+                return;
+            }
+
+            // Kỹ năng tầm trung: luân phiên Sóng Thủy Triều Độc & Xoáy Nước (Whirlpool)
             if (distToPlayer > 115.0 && distToPlayer < 380.0
                     && skillCooldown <= 0.0 && mana >= Config.BossConfig.SWAMP_KING_WAVE_MANA_COST) {
                 mana = Math.max(0.0, mana - Config.BossConfig.SWAMP_KING_WAVE_MANA_COST);
                 skillCooldown = Config.BossConfig.SWAMP_KING_SKILL_COOLDOWN;
+                if (oceanSkillCycle % 2 == 1) {
+                    oceanSkillCycle++;
+                    whirlpoolTelegraphTimer = 1.0;
+                    if (texts != null) {
+                        texts.spawn(x, y - 42, "⚠ HAI LONG TAO XOAY NUOC (1.0s)!", COLOR_OCEAN_SKILL_TEXT, 1.2, 16);
+                    }
+                    SoundManager.playEagle();
+                    return;
+                }
+                oceanSkillCycle++;
                 if (projectiles != null) {
                     int count = enraged ? 4 : 3;
                     for (int i = 0; i < count; i++) {
@@ -1376,11 +1463,25 @@ public class Boss {
         if (distToPlayer < 520.0) {
             angle = Math.atan2(player.getY() - y, player.getX() - x);
 
-            // Kỹ năng Phun Mực Độc 4 hướng -> nghỉ 2.0s hồi Mana
+            // Kỹ năng tầm trung: luân phiên Phun Mực Độc & Kéo Xúc Tu (Tentacle Grab)
             if (distToPlayer > 110.0 && distToPlayer < 360.0
                     && skillCooldown <= 0.0 && mana >= Config.BossConfig.OCTOPUS_INK_MANA_COST) {
                 mana = Math.max(0.0, mana - Config.BossConfig.OCTOPUS_INK_MANA_COST);
                 skillCooldown = Config.BossConfig.OCTOPUS_SKILL_COOLDOWN;
+                if (oceanSkillCycle % 2 == 1 && distToPlayer > 140.0) {
+                    oceanSkillCycle++;
+                    double pullAngle = Math.atan2(y - player.getY(), x - player.getX());
+                    player.knockback(Math.cos(pullAngle) * 105.0, Math.sin(pullAngle) * 105.0);
+                    if (particles != null) particles.spawnWaterBubble(player.getX(), player.getY());
+                    if (texts != null) {
+                        texts.spawn(x, y - 42, "BACH TUOC KEO XUC TU!", COLOR_OCTO_SKILL_TEXT, 1.5, 16);
+                    }
+                    SoundManager.playHit();
+                    if (camera != null) camera.shake(8.0);
+                    enterRecoveryState();
+                    return;
+                }
+                oceanSkillCycle++;
                 if (projectiles != null) {
                     int bolts = enraged ? 5 : 3;
                     for (int i = 0; i < bolts; i++) {

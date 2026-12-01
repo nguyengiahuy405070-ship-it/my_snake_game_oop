@@ -6,3 +6,8 @@ out/
 *.zip
 .DS_Store
 Thumbs.db
+.classpath
+.project
+.settings/
+snake_arena_code_bundle.txt
+snake_arena_code_bundle.md

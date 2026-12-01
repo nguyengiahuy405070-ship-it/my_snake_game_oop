@@ -15,8 +15,10 @@ import java.awt.event.*;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.awt.image.BufferedImage;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * GamePanel quản lý toàn bộ vòng lặp 60 FPS, hệ thống camera, thế giới vô hạn,
@@ -67,6 +69,10 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     private final List<Snake> allSnakesCache = new ArrayList<>();
     private Eagle eagle = null;
     private double eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
+    private double aiRespawnTimer = 0.0;
+    private boolean wasPlayerDashing = false;
+    private final Set<Boss> dashHitBosses = new HashSet<>();
+    private final Set<Crocodile> dashHitCrocs = new HashSet<>();
 
     private final ParticleSystem particles = new ParticleSystem();
     private final FloatingTextManager texts = new FloatingTextManager();
@@ -88,9 +94,11 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     private boolean pythonDefeated = false;
     private boolean octopusDefeated = false;
     private boolean swampKingDefeated = false;
+    private boolean voidDragonDefeated = false;
     private double stagePlayTime = 0.0;
     private int enemiesKilledCount = 0;
     private double menuAnimTime = 0.0;
+    private final OceanEcosystem oceanEcosystem = new OceanEcosystem();
 
     private boolean isPaused = false;
     private boolean isGameOver = false;
@@ -250,6 +258,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         pythonDefeated = false;
         octopusDefeated = false;
         swampKingDefeated = false;
+        voidDragonDefeated = false;
         stagePlayTime = 0.0;
         enemiesKilledCount = 0;
         isPaused = false;
@@ -266,6 +275,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         if (pythonDefeated) defeated.add(Boss.Type.GIANT_PYTHON);
         if (octopusDefeated) defeated.add(Boss.Type.OCTOPUS);
         if (swampKingDefeated) defeated.add(Boss.Type.SWAMP_KING);
+        if (voidDragonDefeated) defeated.add(Boss.Type.VOID_DRAGON);
         return defeated;
     }
 
@@ -294,6 +304,10 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         texts.clear();
         eagle = null;
         eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
+        aiRespawnTimer = 0.0;
+        wasPlayerDashing = false;
+        dashHitBosses.clear();
+        dashHitCrocs.clear();
 
         isGameOver = false;
         isPaused = false;
@@ -315,6 +329,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         for (int i = 0; i < initialCrocs; i++) {
             spawnCrocodile(true);
         }
+        oceanEcosystem.reset(world, player);
     }
 
     private void spawnCrocodile(boolean near) {
@@ -346,7 +361,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     private void spawnLevelBoss(int level) {
         if (world == null || player == null) return;
         boolean spawnedAny = false;
-        int maxTier = Math.min(level, 3);
+        int maxTier = Math.min(level, 5);
         for (int lv = 2; lv <= maxTier; lv++) {
             Boss.Type bType = world.getBossTypeForLevel(lv);
             if (bType == null || !world.canSpawnBoss(bType) || isBossDefeatedOrActive(bType)) {
@@ -522,16 +537,23 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 EnvironmentHazards.applyLavaHazard(ai, dt, false, world, particles, texts);
             }
         }
-        while (aiSnakes.size() < Config.Ecosystem.TARGET_AI) {
-            double[] pt = EnvironmentHazards.findSafeSpawnPoint(world, player.getX(), player.getY(), 900.0, 900.0, 16.0);
-            aiSnakes.add(new AISnake(pt[0], pt[1]));
+        if (aiSnakes.size() < Config.Ecosystem.TARGET_AI) {
+            aiRespawnTimer -= dt;
+            if (aiRespawnTimer <= 0) {
+                double[] pt = EnvironmentHazards.findSafeSpawnPoint(world, player.getX(), player.getY(), 900.0, 900.0, 16.0);
+                aiSnakes.add(new AISnake(pt[0], pt[1], player.getEvolutionLevel()));
+                aiRespawnTimer = Config.Ecosystem.AI_RESPAWN_COOLDOWN;
+            }
+        } else {
+            aiRespawnTimer = Config.Ecosystem.AI_RESPAWN_COOLDOWN;
         }
 
-        // 6. Kiểm tra sập bẫy thú (Người chơi giẫm phải bẫy kẹp)
+        // 6. Kiểm tra sập bẫy thú (Người chơi giẫm phải bẫy kẹp, scale 15 -> 30 HP theo cấp)
         ChunkManager.TrapResult pTrap = world.checkTrapTrigger(player.getX(), player.getY(), 12.0);
         if (pTrap.triggered) {
-            if (player.takeDamage(Config.SnakeConfig.TRAP_DAMAGE, camera)) {
-                texts.spawn(player.getX(), player.getY() - 32, "⚡ SẬP BẪY KẸP (-" + Config.SnakeConfig.TRAP_DAMAGE + " HP)!", new Color(239, 68, 68), 1.8, 16);
+            int trapDmg = Math.min(30, Config.SnakeConfig.TRAP_DAMAGE + Math.max(0, player.getEvolutionLevel() - 1) * 4);
+            if (player.takeDamage(trapDmg, camera)) {
+                texts.spawn(player.getX(), player.getY() - 32, "⚡ SẬP BẪY KẸP (-" + trapDmg + " HP)!", new Color(239, 68, 68), 1.8, 16);
                 particles.spawnTrapSparks(player.getX(), player.getY());
             }
         }
@@ -552,6 +574,13 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             spawnLevelBoss(lastKnownLevel);
         }
 
+        boolean dashingNow = player.isDashing();
+        if (dashingNow && !wasPlayerDashing) {
+            dashHitBosses.clear();
+            dashHitCrocs.clear();
+        }
+        wasPlayerDashing = dashingNow;
+
         for (Iterator<Boss> it = bosses.iterator(); it.hasNext(); ) {
             Boss boss = it.next();
             if (!boss.isAlive()) {
@@ -564,6 +593,8 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                     pythonDefeated = true;
                 } else if (boss.getType() == Boss.Type.SWAMP_KING) {
                     swampKingDefeated = true;
+                } else if (boss.getType() == Boss.Type.VOID_DRAGON) {
+                    voidDragonDefeated = true;
                 }
 
                 // Diệt Boss nhận lượng lớn EXP bứt phá lên cấp và điểm thưởng khổng lồ
@@ -604,13 +635,17 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
             boss.update(dt, player, world, poisonBolts, camera, particles, texts);
 
-            // Chiến đấu với Boss: Nếu người chơi DASH (Lướt nhanh Lv.2+) đâm trúng Boss
-            if (player.isDashing()) {
+            // Chiến đấu với Boss: Nếu người chơi DASH (Lướt nhanh Lv.2+) đâm trúng Boss (chỉ tính 1 hit mỗi lần lướt)
+            if (dashingNow && !dashHitBosses.contains(boss)) {
                 double d = Math.hypot(player.getX() - boss.getX(), player.getY() - boss.getY());
                 double hitR = (boss.getType() == Boss.Type.BEAR ? 42.0 : (boss.getType() == Boss.Type.SWAMP_KING ? 48.0 : 38.0));
                 if (d < hitR) {
+                    dashHitBosses.add(boss);
                     int dashDmg = 40 + player.getSkillDamageBonus();
                     boss.takeDamage(dashDmg, texts, particles);
+                    if (player.getEvolutionLevel() >= 4) {
+                        boss.inflictPoison(3.0, Math.max(1, (int) Math.round(Config.SnakeConfig.FIRE_DRAKE_BURN_DMG / 3.0)));
+                    }
                     camera.shake(14.0);
                     texts.spawn(player.getX(), player.getY() - 36, "⚔ ĐÒN LƯỚT XUYÊN PHÁ (-" + dashDmg + " HP BOSS)!", new Color(56, 189, 248), 1.8, 16);
                     // Đẩy dội nhẹ người chơi ra xa sau va chạm
@@ -628,10 +663,15 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             } else {
                 croc.update(dt, player, world, camera, particles, texts);
 
-                // Đòn lướt Dash của người chơi húc cá sấu
-                if (player.isDashing() && Math.hypot(player.getX() - croc.getX(), player.getY() - croc.getY()) < 32.0) {
+                // Đòn lướt Dash của người chơi húc cá sấu (1 hit mỗi lần lướt)
+                if (dashingNow && !dashHitCrocs.contains(croc)
+                        && Math.hypot(player.getX() - croc.getX(), player.getY() - croc.getY()) < 32.0) {
+                    dashHitCrocs.add(croc);
                     int dashDmg = 45 + player.getSkillDamageBonus();
                     croc.takeDamage(dashDmg, texts, particles);
+                    if (player.getEvolutionLevel() >= 4) {
+                        croc.inflictPoison(3.0, Math.max(1, (int) Math.round(Config.SnakeConfig.FIRE_DRAKE_BURN_DMG / 3.0)));
+                    }
                     camera.shake(8.0);
                     texts.spawn(croc.getX(), croc.getY() - 24, "⚔ LƯỚT HÚC CÁ SẤU (-" + dashDmg + " HP)!", new Color(56, 189, 248), 1.8, 14);
                     if (!croc.isAlive()) {
@@ -664,6 +704,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         while (preys.size() < Config.Ecosystem.TARGET_PREY) {
             spawnPrey(false);
         }
+        oceanEcosystem.update(dt, world, player, camera, particles, texts);
 
         // 9. Cập nhật Kẻ săn mồi trên không: Đại bàng (Màn 1) / Chim hải âu (Màn 2)
         eagleTimer -= dt;
@@ -729,19 +770,23 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 }
             }
 
-            // AI đâm đầu vào thân Người chơi -> AI bị hạ gục!
-            for (int i = 2; i < player.getSegments().size(); i++) {
-                SnakeSegment seg = player.getSegments().get(i);
-                if (Math.hypot(ai.getX() - seg.x, ai.getY() - seg.y) < 14.0) {
-                    ai.takeDamage(999, null); // Hạ gục AI
-                    if (!ai.isExpAwarded()) {
-                        ai.setExpAwarded(true);
-                        player.addExp(8, 50, particles, texts);
-                        player.healOnKill(Config.SnakeConfig.calcKillHeal(Config.SnakeConfig.KILL_HEAL_AI_SNAKE_FIXED, Config.SnakeConfig.KILL_HEAL_AI_SNAKE_RATIO, player.getMaxHealth()), particles, texts);
-                        texts.spawn(ai.getX(), ai.getY() - 20, "⚔ DIỆT RẮN SĂN (+8 EXP | +50 ĐIỂM)!", new Color(56, 189, 248), 2.0, 16);
-                        SoundManager.playEat();
+            // AI đâm đầu vào thân Người chơi -> AI nhận sát thương (có cooldown 0.5s)
+            if (ai.canTakeBodyHit()) {
+                for (int i = 2; i < player.getSegments().size(); i++) {
+                    SnakeSegment seg = player.getSegments().get(i);
+                    if (Math.hypot(ai.getX() - seg.x, ai.getY() - seg.y) < 14.0) {
+                        ai.triggerBodyHitCooldown();
+                        int bodyDmg = 35 + player.getSkillDamageBonus();
+                        ai.takeDamage(bodyDmg, null);
+                        if (!ai.isAlive() && !ai.isExpAwarded()) {
+                            ai.setExpAwarded(true);
+                            player.addExp(8, 50, particles, texts);
+                            player.healOnKill(Config.SnakeConfig.calcKillHeal(Config.SnakeConfig.KILL_HEAL_AI_SNAKE_FIXED, Config.SnakeConfig.KILL_HEAL_AI_SNAKE_RATIO, player.getMaxHealth()), particles, texts);
+                            texts.spawn(ai.getX(), ai.getY() - 20, "⚔ DIỆT RẮN SĂN (+8 EXP | +50 ĐIỂM)!", new Color(56, 189, 248), 2.0, 16);
+                            SoundManager.playEat();
+                        }
+                        break;
                     }
-                    break;
                 }
             }
         }
@@ -757,6 +802,10 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             // Đạn bị chặn bởi tường đá / đá chắn núi lửa (VOLCANIC_ROCK) / lõi rạn san hô
             if (world.checkCollision(bolt.getX(), bolt.getY(), 8.0).collided) {
                 if (particles != null) particles.spawnPoisonSplash(bolt.getX(), bolt.getY());
+                it.remove();
+                continue;
+            }
+            if (oceanEcosystem.handlePoisonBoltHit(bolt, player, particles, texts)) {
                 it.remove();
                 continue;
             }
@@ -950,17 +999,20 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     }
 
     private void applyLevelUpUpgrade(int option) {
-        if (option < 1 || option > 3) return;
+        if (option < 1 || option > 4) return;
 
         if (option == 1) {
-            player.upgradeBaseSpeed(25.0);
-            texts.spawn(player.getX(), player.getY() - 40, "⚡ TỐC ĐỘ CƠ BẢN +25 PX/S!", new Color(56, 189, 248), 2.5, 18);
+            player.upgradeBaseSpeed(40.0);
+            texts.spawn(player.getX(), player.getY() - 40, "⚡ TỐC ĐỘ CƠ BẢN +40 PX/S!", new Color(56, 189, 248), 2.5, 18);
         } else if (option == 2) {
-            player.upgradeSkillDamage(15);
-            texts.spawn(player.getX(), player.getY() - 40, "⚔ DAME CHIÊU THỨC +15 DAME!", new Color(192, 132, 252), 2.5, 18);
+            player.upgradeSkillDamage(10);
+            texts.spawn(player.getX(), player.getY() - 40, "⚔ DAME CHIÊU THỨC +10 DAME!", new Color(192, 132, 252), 2.5, 18);
         } else if (option == 3) {
             player.upgradeMaxHealth(60);
             texts.spawn(player.getX(), player.getY() - 40, "♥ MAX MÁU +60 (HỒI +35 HP)!", new Color(74, 222, 128), 2.5, 18);
+        } else if (option == 4) {
+            player.upgradeMaxMana(0.30);
+            texts.spawn(player.getX(), player.getY() - 40, "💧 MAX MANA +30% (HỒI ĐẦY)!", new Color(96, 165, 250), 2.5, 18);
         }
 
         particles.spawnEvolutionAura(player.getX(), player.getY(), new Color(250, 204, 21));
@@ -1029,6 +1081,9 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                     crocodiles, eagle, poisonBolts, particles, texts,
                     FIXED_TIME_STEP, currentStage
                 );
+                if (stage.isWaterWorld()) {
+                    oceanEcosystem.renderEntities(logicGraphics, camera, stagePlayTime);
+                }
 
                 g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
                 g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
@@ -1103,6 +1158,8 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                     applyLevelUpUpgrade(2);
                 } else if (code == KeyEvent.VK_3 || code == KeyEvent.VK_NUMPAD3) {
                     applyLevelUpUpgrade(3);
+                } else if (code == KeyEvent.VK_4 || code == KeyEvent.VK_NUMPAD4) {
+                    applyLevelUpUpgrade(4);
                 }
                 return;
             }
@@ -1284,7 +1341,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 case PLAYING -> {
                     if (isLevelUpSelecting) {
                         int opt = renderer.getHoveredCardOption(w, h, pt);
-                        if (opt >= 1 && opt <= 3) {
+                        if (opt >= 1 && opt <= 4) {
                             applyLevelUpUpgrade(opt);
                         }
                         return;

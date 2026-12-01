@@ -25,18 +25,18 @@ public class VerifySnakeRegenTest {
         assert preyFly == 2 : "Prey butterfly heal mismatch: " + preyFly;
         assert aiSnakeHeal == 12 : "AI snake heal mismatch: " + aiSnakeHeal; // max(12, round(0.06*100)=6) -> 12
         assert crocHeal == 15 : "Crocodile heal mismatch: " + crocHeal;     // max(15, round(0.07*100)=7) -> 15
-        assert bossHeal == 40 : "Boss heal mismatch: " + bossHeal;          // max(40, round(0.25*100)=25) -> 40
+        assert bossHeal == 25 : "Boss heal mismatch: " + bossHeal;          // max(25, round(0.10*100)=10) -> 25
 
         // Với player HP cao hơn (ví dụ cấp 5 = 480 HP)
         int highHp = 480;
         int bossHealHigh = Config.SnakeConfig.calcKillHeal(Config.SnakeConfig.KILL_HEAL_BOSS_FIXED, Config.SnakeConfig.KILL_HEAL_BOSS_RATIO, highHp);
-        assert bossHealHigh == 120 : "Boss heal high mismatch: " + bossHealHigh; // max(40, round(0.25*480)=120) -> 120
+        assert bossHealHigh == 48 : "Boss heal high mismatch: " + bossHealHigh; // max(25, round(0.10*480)=48) -> 48
         int aiHealHigh = Config.SnakeConfig.calcKillHeal(Config.SnakeConfig.KILL_HEAL_AI_SNAKE_FIXED, Config.SnakeConfig.KILL_HEAL_AI_SNAKE_RATIO, highHp);
         assert aiHealHigh == 29 : "AI snake heal high mismatch: " + aiHealHigh; // round(0.06*480)=28.8 -> 29
 
         System.out.println("[PASS] 1. calcKillHeal hoạt động chính xác cho mọi mốc máu!");
 
-        // Test 2: Hồi máu tự nhiên ngoài trời (+1 HP/s) cho Player
+        // Test 2: Hồi máu tự nhiên ngoài trời (+1 HP/s) cho Player sau HEAL_DELAY_AFTER_HIT = 2.0s
         PlayerSnake player = new PlayerSnake(500, 500);
         ChunkManager world = new ChunkManager(1);
         ParticleSystem particles = new ParticleSystem();
@@ -46,15 +46,19 @@ public class VerifySnakeRegenTest {
         player.takeDamage(50, null);
         assert player.getHealth() == 50 : "Health expected 50, got " + player.getHealth();
 
-        // Mô phỏng 1 giây với các bước dt nhỏ (60 FPS, dt = 1/60s)
+        // Mô phỏng 2s delay + 1s regen = 3s (180 frames)
         double dt = 1.0 / 60.0;
         for (int i = 0; i < 60; i++) {
             player.update(dt, world, particles);
         }
-        // Sau 1 giây, hồi +1 HP -> health phải là 51
-        System.out.println("Player HP sau 1s ngoài bụi: " + player.getHealth() + " (Kỳ vọng: 51)");
+        assert player.getHealth() == 50 : "Expected 50 HP during 2s heal delay, got " + player.getHealth();
+        for (int i = 0; i < 120; i++) {
+            player.update(dt, world, particles);
+        }
+        // Sau 2s delay + 1s regen -> health phải là 51
+        System.out.println("Player HP sau 2s delay + 1s ngoài bụi: " + player.getHealth() + " (Kỳ vọng: 51)");
         assert player.getHealth() == 51 : "Expected 51 HP after 1s natural regen, got " + player.getHealth();
-        System.out.println("[PASS] 2. Hồi máu tự nhiên ngoài trời đạt chuẩn +1 HP/s!");
+        System.out.println("[PASS] 2. Hồi máu tự nhiên ngoài trời đạt chuẩn +1 HP/s (sau 2.0s delay)!");
 
         // Test 3: healOnKill
         player.healOnKill(10, particles, texts);
@@ -70,7 +74,7 @@ public class VerifySnakeRegenTest {
         AISnake ai = new AISnake(500, 500);
         ai.takeDamage(30, null);
         int aiHp = ai.getHealth();
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 180; i++) {
             ai.update(dt, world, particles);
         }
         assert ai.getHealth() == aiHp : "AISnake shouldn't regen naturally, expected " + aiHp + ", got " + ai.getHealth();
@@ -88,8 +92,7 @@ public class VerifySnakeRegenTest {
         assert player.getHealth() == deadHp : "Dead snake must not heal! Expected " + deadHp + ", got " + player.getHealth();
         System.out.println("[PASS] 5. Rắn đã chết (alive == false) không thể hồi máu tự nhiên hoặc từ kill!");
 
-        // Test 6: Kiểm thử ẩn nấp hồi máu +4 HP/s
-        // Tạo ChunkManager giả lập trả về isInsideBush = true
+        // Test 6: Kiểm thử ẩn nấp hồi máu +2.5 HP/s (sau 2.0s delay)
         ChunkManager hidingWorld = new ChunkManager(1) {
             @Override
             public boolean isInsideBush(double x, double y) {
@@ -99,24 +102,23 @@ public class VerifySnakeRegenTest {
         PlayerSnake bushPlayer = new PlayerSnake(100, 100);
         bushPlayer.takeDamage(50, null); // HP = 50
         assert bushPlayer.getHealth() == 50;
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 240; i++) { // 2s delay + 2s trong bụi (+5 HP -> 55 HP)
             bushPlayer.update(dt, hidingWorld, particles);
         }
-        // Sau 1s trong bụi: +4 HP -> 54 HP
-        System.out.println("Player HP sau 1s trong bụi: " + bushPlayer.getHealth() + " (Kỳ vọng: 54)");
-        assert bushPlayer.getHealth() == 54 : "Expected 54 HP after 1s in bush, got " + bushPlayer.getHealth();
-        System.out.println("[PASS] 6. Hồi máu trong bụi rậm/rạn san hô/hang đá đạt chuẩn +4 HP/s!");
+        System.out.println("Player HP sau 2s delay + 2s trong bụi: " + bushPlayer.getHealth() + " (Kỳ vọng: 55)");
+        assert bushPlayer.getHealth() == 55 : "Expected 55 HP after 2s in bush, got " + bushPlayer.getHealth();
+        System.out.println("[PASS] 6. Hồi máu trong bụi rậm/rạn san hô/hang đá đạt chuẩn +2.5 HP/s!");
 
-        // Test 7: Rắn AI trong bụi cũng hồi phục +4 HP/s
+        // Test 7: Rắn AI trong bụi cũng hồi phục +2.5 HP/s (2s -> +5 HP)
         AISnake bushAi = new AISnake(100, 100);
         bushAi.takeDamage(30, null); // 85 - 30 = 55 HP
         assert bushAi.getHealth() == 55;
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 120; i++) {
             bushAi.update(dt, hidingWorld, particles);
         }
-        System.out.println("AI Snake HP sau 1s trong bụi: " + bushAi.getHealth() + " (Kỳ vọng: 59)");
-        assert bushAi.getHealth() == 59 : "Expected 59 HP after 1s in bush for AI, got " + bushAi.getHealth();
-        System.out.println("[PASS] 7. Rắn AI trong bụi rậm hồi phục đúng +4 HP/s!");
+        System.out.println("AI Snake HP sau 2s trong bụi: " + bushAi.getHealth() + " (Kỳ vọng: 60)");
+        assert bushAi.getHealth() == 60 : "Expected 60 HP after 2s in bush for AI, got " + bushAi.getHealth();
+        System.out.println("[PASS] 7. Rắn AI trong bụi rậm hồi phục đúng +2.5 HP/s!");
 
         System.out.println("=== TẤT CẢ KIỂM THỬ THÀNH CÔNG RỰC RỠ! ===");
     }

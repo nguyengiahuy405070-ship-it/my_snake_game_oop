@@ -123,16 +123,9 @@ public class Eagle {
                     for (Snake snake : snakes) {
                         if (!snake.isAlive()) continue;
 
-                        // Tính khoảng cách tới đầu rắn hoặc bất kỳ đốt thân nào
+                        // CHỈ check đầu rắn — đại bàng săn đầu, không săn thân.
+                        // Tránh việc rắn dài ra làm tăng hitbox hiệu dụng ở late-game.
                         double minDist = Math.hypot(snake.getX() - groundX, snake.getY() - groundY);
-                        if (snake.getSegments() != null) {
-                            for (SnakeSegment seg : snake.getSegments()) {
-                                double dSeg = Math.hypot(seg.x - groundX, seg.y - groundY);
-                                if (dSeg < minDist) {
-                                    minDist = dSeg;
-                                }
-                            }
-                        }
 
                         if (minDist < Config.Ecosystem.EAGLE_STRIKE_RADIUS) {
                             if (snake.isHidden()) {
@@ -141,19 +134,21 @@ public class Eagle {
                                     texts.spawn(snake.getX(), snake.getY() - 36, "[ẨN NẤP] TRỐN THOÁT THÀNH CÔNG!", new Color(134, 239, 172), 1.8, 16);
                                 }
                             } else {
-                                // Vồ trúng mục tiêu lộ diện: CHỈ GÂY SÁT THƯƠNG, TUYỆT ĐỐI KHÔNG QUẮP HAY NHẤC LÊN!
-                                if (snake.takeDamage(Config.Ecosystem.EAGLE_DAMAGE, camera)) {
+                                // Vồ trúng mục tiêu lộ diện: sát thương scale theo cấp độ người chơi
+                                int lvl = (player != null) ? Math.max(1, player.getEvolutionLevel()) : 1;
+                                int eagleDmg = (int) Math.round(Config.Ecosystem.EAGLE_DAMAGE * (1.0 + 0.15 * (lvl - 1)));
+                                if (snake.takeDamage(eagleDmg, camera)) {
                                     hitAny = true;
                                     if (texts != null) {
                                         if (snake.isPlayer()) {
                                             String pMsg = (stageId == 2)
-                                                    ? "⚡ HẢI ÂU VỒ TRÚNG (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!"
-                                                    : "⚡ ĐẠI BÀNG VỒ TRÚNG (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!";
+                                                    ? "⚡ HẢI ÂU VỒ TRÚNG (-" + eagleDmg + " HP)!"
+                                                    : "⚡ ĐẠI BÀNG VỒ TRÚNG (-" + eagleDmg + " HP)!";
                                             texts.spawn(snake.getX(), snake.getY() - 36, pMsg, new Color(239, 68, 68), 2.2, 16);
                                         } else {
                                             String aiMsg = (stageId == 2)
-                                                    ? "⚡ HẢI ÂU BẮT CÁ MẬP (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!"
-                                                    : "⚡ ĐẠI BÀNG BẮT RẮN AI (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!";
+                                                    ? "⚡ HẢI ÂU BẮT CÁ MẬP (-" + eagleDmg + " HP)!"
+                                                    : "⚡ ĐẠI BÀNG BẮT RẮN AI (-" + eagleDmg + " HP)!";
                                             texts.spawn(snake.getX(), snake.getY() - 28, aiMsg, new Color(248, 113, 113), 1.8, 14);
                                         }
                                     }

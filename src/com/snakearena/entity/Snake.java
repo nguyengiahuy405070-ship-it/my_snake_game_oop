@@ -40,6 +40,7 @@ public class Snake {
     protected boolean isDashing = false;
     protected double dashTimer = 0.0;
     protected double dashCooldownTimer = 0.0;
+    protected double revealTimer = 0.0;
 
     // Cơ chế Thể lực Tăng tốc (Stamina / Sprint)
     protected double stamina = Config.SnakeConfig.MAX_STAMINA;
@@ -52,10 +53,12 @@ public class Snake {
 
     // Hiệu ứng khống chế & Trúng Độc
     protected double stunTimer = 0.0;
+    protected double stunResistanceTimer = 0.0;
     protected double poisonTimer = 0.0;
     protected double poisonTickTimer = 0.0;
     protected int poisonDmgPerTick = 0;
     protected double lavaTickTimer = 0.0;
+    protected double lavaIframeTimer = 0.0;
     protected double burnFlashTimer = 0.0;
     protected boolean burning = false;
 
@@ -180,6 +183,15 @@ public class Snake {
         if (dashCooldownTimer > 0) {
             dashCooldownTimer -= dt;
         }
+        if (revealTimer > 0) {
+            revealTimer -= dt;
+        }
+        if (stunResistanceTimer > 0) {
+            stunResistanceTimer -= dt;
+        }
+        if (lavaIframeTimer > 0) {
+            lavaIframeTimer -= dt;
+        }
 
         if (caveCooldown > 0) {
             caveCooldown -= dt;
@@ -240,6 +252,15 @@ public class Snake {
             currentPushY = zone.getDy() * pushSpeed * dt;
         }
 
+        if (!inWater && world.isInMud(x, y)) {
+            currentMult *= Config.Terrain.MUD_SPEED_MULTIPLIER;
+        } else if (inWater && world.isInBubbleVent(x, y)) {
+            currentMult *= Config.Terrain.BUBBLE_VENT_SPEED_BOOST;
+            stamina = Math.min(maxStamina, stamina + Config.Terrain.BUBBLE_VENT_STAMINA_REGEN * dt);
+        } else if (inWater && world.isInKelp(x, y)) {
+            currentMult *= Config.Terrain.KELP_SPEED_MULTIPLIER;
+        }
+
         double moveDist = speed * currentMult * dt;
         double stepX = Math.cos(angle) * moveDist + currentPushX;
         double stepY = Math.sin(angle) * moveDist + currentPushY;
@@ -286,6 +307,7 @@ public class Snake {
             isDashing = true;
             dashTimer = Config.SnakeConfig.DASH_DURATION;
             dashCooldownTimer = Config.SnakeConfig.DASH_COOLDOWN;
+            revealFor(2.5);
             SoundManager.playDash();
             return true;
         }
@@ -440,10 +462,16 @@ public class Snake {
 
     public boolean useMana(double amount) {
         if (mana >= amount) {
-            mana -= amount;
+            mana = Math.min(maxMana, Math.max(0.0, mana - amount));
             return true;
         }
         return false;
+    }
+
+    public void restoreMana(double amount) {
+        if (amount > 0) {
+            mana = Math.min(maxMana, mana + amount);
+        }
     }
 
     public void inflictPoison(double duration, int dmgPerTick) {
@@ -453,7 +481,9 @@ public class Snake {
     }
 
     public void stun(double duration) {
+        if (invulnerableTimer > 0 || stunResistanceTimer > 0) return;
         this.stunTimer = Math.max(this.stunTimer, duration);
+        this.stunResistanceTimer = duration + 0.8;
     }
 
     public void knockback(double pushX, double pushY) {
@@ -495,10 +525,14 @@ public class Snake {
     public void setSprinting(boolean sprinting) { this.isSprinting = sprinting; }
     public double getSlitherTime() { return slitherTime; }
     public double getInvulnerableTimer() { return invulnerableTimer; }
-    public boolean isHidden() { return hidden; }
-    public void setHidden(boolean hidden) { this.hidden = hidden; }
-    public boolean isHiddenInBush() { return hidden; }
-    public void setHiddenInBush(boolean hiddenInBush) { this.hidden = hiddenInBush; }
+    public boolean isHidden() { return hidden && revealTimer <= 0; }
+    public void setHidden(boolean hidden) { this.hidden = (revealTimer > 0) ? false : hidden; }
+    public boolean isHiddenInBush() { return isHidden(); }
+    public void setHiddenInBush(boolean hiddenInBush) { setHidden(hiddenInBush); }
+    public void revealFor(double seconds) {
+        this.revealTimer = Math.max(this.revealTimer, seconds);
+        this.hidden = false;
+    }
 
     public boolean isBurning() { return burning; }
     public void setBurning(boolean burning) { this.burning = burning; }
@@ -535,12 +569,25 @@ public class Snake {
         this.mana = this.maxMana;
     }
 
+    public void upgradeMaxMana(double ratio) {
+        this.maxMana = Math.round(this.maxMana * (1.0 + ratio));
+        this.mana = this.maxMana;
+    }
+
     public boolean hasPendingLevelUpChoice() { return pendingLevelUpChoice; }
     public void setPendingLevelUpChoice(boolean b) { this.pendingLevelUpChoice = b; }
 
     public double getBaseSpeedBonus() { return baseSpeedBonus; }
-    public int getSkillDamageBonus() { return skillDamageBonus; }
+    public int getSkillDamageBonus() {
+        int base = skillDamageBonus;
+        if (evolutionLevel >= 5) {
+            base += (int) Math.round((Config.SnakeConfig.VENOM_IMPACT_DMG + skillDamageBonus) * Config.SnakeConfig.LEVIATHAN_DMG_BONUS);
+        }
+        return base;
+    }
     public int getMaxHealthBonus() { return maxHealthBonus; }
+    public double getLavaIframeTimer() { return lavaIframeTimer; }
+    public void setLavaIframeTimer(double t) { this.lavaIframeTimer = t; }
 
     public double getCaveCooldown() { return caveCooldown; }
     public void setCaveCooldown(double cd) { this.caveCooldown = cd; }

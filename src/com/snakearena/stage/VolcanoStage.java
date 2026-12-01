@@ -19,7 +19,7 @@ public class VolcanoStage extends Stage {
     @Override public String getDifficultyLabel() { return "Khó"; }
     @Override public int getDifficultyStars() { return 3; }
     @Override public String getObjectiveSummary() {
-        return "Sống sót qua dung nham & hạ Rồng Hư Không (Lv2+)";
+        return "Sống sót qua dung nham & hạ Rồng Hư Không (Lv5)";
     }
     @Override public boolean isPlayable() { return true; }
 
@@ -40,7 +40,7 @@ public class VolcanoStage extends Stage {
     }
 
     @Override public Boss.Type getBossForLevel(int level) {
-        return (level >= 2) ? Boss.Type.VOID_DRAGON : null;
+        return (level >= 5) ? Boss.Type.VOID_DRAGON : null;
     }
 
     @Override public String getVictoryMessage() {

@@ -23,19 +23,30 @@ public final class EnvironmentHazards {
             Snake snake, double dt, boolean isPlayer,
             ChunkManager world, ParticleSystem particles, FloatingTextManager texts) {
         if (snake == null || !snake.isAlive() || world == null) return;
-        if (world.isOnLava(snake.getX(), snake.getY())) {
+        if (snake.getLavaIframeTimer() > 0.0) {
+            snake.setLavaIframeTimer(Math.max(0.0, snake.getLavaIframeTimer() - dt));
+        }
+        boolean onLava = world.isOnLava(snake.getX(), snake.getY());
+        boolean onVent = !onLava && world.isOnActiveThermalVent(snake.getX(), snake.getY());
+
+        if (onLava || onVent) {
             snake.triggerBurnFlash();
+            double interval = onLava ? Config.Terrain.LAVA_TICK_INTERVAL : Config.Terrain.THERMAL_VENT_TICK_INTERVAL;
+            int dmg = onLava ? Config.Terrain.LAVA_DAMAGE : Config.Terrain.THERMAL_VENT_DAMAGE;
             double acc = snake.getLavaTickTimer() + dt;
-            if (acc >= Config.Terrain.LAVA_TICK_INTERVAL) {
-                acc -= Config.Terrain.LAVA_TICK_INTERVAL;
-                if (snake.takeEnvironmentalDamage(Config.Terrain.LAVA_DAMAGE)) {
+            if (acc >= interval && snake.getLavaIframeTimer() <= 0.0) {
+                acc -= interval;
+                if (snake.takeEnvironmentalDamage(dmg)) {
+                    snake.setLavaIframeTimer(0.30);
                     if (particles != null) {
                         particles.spawnTrapSparks(snake.getX(), snake.getY());
                     }
                     if (isPlayer && texts != null) {
+                        String msg = onLava
+                                ? "🔥 BỎNG DUNG NHAM (-" + dmg + " HP)!"
+                                : "💨 PHỤT HƠI NHIỆT (-" + dmg + " HP)!";
                         texts.spawn(snake.getX(), snake.getY() - 32,
-                                "🔥 BỎNG DUNG NHAM (-" + Config.Terrain.LAVA_DAMAGE + " HP)!",
-                                LAVA_TEXT_COLOR, 1.4, 15);
+                                msg, LAVA_TEXT_COLOR, 1.4, 15);
                     }
                 }
             }
