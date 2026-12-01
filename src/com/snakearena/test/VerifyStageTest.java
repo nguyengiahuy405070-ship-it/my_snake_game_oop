@@ -54,8 +54,8 @@ public class VerifyStageTest {
         // 3. Đăng ký
         check("id la khong hop le -> man 1", StageRegistry.get(99).getId() == 1);
         check("so man da dang ky = 3", StageRegistry.getAll().size() == 3);
-        check("so man choi duoc = 2", StageRegistry.getPlayable().size() == 2);
-        check("man nui lua chua choi duoc", !StageRegistry.get(3).isPlayable());
+        check("so man choi duoc = 3", StageRegistry.getPlayable().size() == 3);
+        check("man nui lua da mo khoa", StageRegistry.get(3).isPlayable());
 
         // 4. Điều kiện thắng
         Set<Boss.Type> none = EnumSet.noneOf(Boss.Type.class);

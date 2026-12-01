@@ -21,12 +21,13 @@ public class VolcanoStage extends Stage {
     @Override public String getObjectiveSummary() {
         return "Sống sót qua dung nham & hạ Rồng Hư Không (Lv2+)";
     }
-    @Override public boolean isPlayable() { return false; }
+    @Override public boolean isPlayable() { return true; }
 
     @Override public Boss.BiomeType getBiome() { return Boss.BiomeType.VOLCANO; }
     @Override public Color getBackgroundColor() { return new Color(69, 26, 3); }
     @Override public Color getAccentColor() { return new Color(249, 115, 22); }
     @Override public boolean isWaterWorld() { return false; }
+    @Override public boolean hasLava() { return true; }
 
     @Override public int getInitialCrocodiles() { return 0; }
     @Override public int getTargetCrocodiles() { return 0; }

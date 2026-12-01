@@ -341,4 +341,32 @@ public class Config {
         public static final double PREY_ANIM_VIEWPORT_PADDING = 100.0;
         public static final float PREY_HIDDEN_ALPHA = 0.60f;
     }
+
+    // === PHAN 2: DIA HINH ===
+    public static class Terrain {
+        public static final double SPAWN_X = 0.0;
+        public static final double SPAWN_Y = 0.0;
+
+        // Map 1: Bụi rậm che tầm nhìn
+        public static final double PROP_COVER_BUSH_RADIUS = 85.0;
+        public static final double BUSH_CLOSE_DETECT_RADIUS = 105.0;
+
+        // Map 2: Dòng chảy biển (CurrentField / CurrentZone)
+        public static final double CURRENT_FAST_THRESHOLD = 0.56;
+        public static final double CURRENT_SLOW_THRESHOLD = 0.34;
+        public static final float CURRENT_FAST_MULTIPLIER = 1.4f;
+        public static final float CURRENT_SLOW_MULTIPLIER = 0.6f;
+        public static final double CURRENT_FAST_PUSH_SPEED = 45.0;
+        public static final double CURRENT_SLOW_PUSH_SPEED = 25.0;
+
+        // Map 3: Núi lửa (VolcanoStage / LavaField)
+        public static final double LAVA_THRESHOLD = 0.62;
+        public static final double LAVA_SPAWN_SAFE_RADIUS = 320.0;
+        public static final double LAVA_SAFE_FADE_RADIUS = 80.0;
+        public static final double VOLCANIC_ROCK_DENSITY = 0.022;
+        public static final double PROP_VOLCANIC_ROCK_RADIUS = 26.0;
+        public static final int LAVA_DAMAGE = 9;
+        public static final double LAVA_TICK_INTERVAL = 0.70;
+        public static final double LAVA_BURN_FLASH_DURATION = 0.45;
+    }
 }

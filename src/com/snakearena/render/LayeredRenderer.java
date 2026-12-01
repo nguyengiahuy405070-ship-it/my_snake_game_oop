@@ -1005,15 +1005,23 @@ public class LayeredRenderer {
             g2d.drawImage(chunk.getCachedImage(), (int) Math.round(screen.x), (int) Math.round(screen.y), null);
         }
 
+        Stage stage = StageRegistry.get(stageId);
+
         // ==========================================
         // LỚP 1.5: MẶT NƯỚC CHUYỂN ĐỘNG & BỌT BỜ BIỂN (Dynamic Caustics & Shoreline Foam)
         // ==========================================
         renderWaterSurfaceAndFoam(g2d, viewW, viewH, camera, activeChunks, ambientTimer, stageId);
+        if (stage.hasLava()) {
+            LavaRenderer.renderLavaPools(g2d, camera, activeChunks, ambientTimer);
+        }
 
         // ==========================================
         // LỚP 1.8: GỢN NƯỚC QUANH RẮN KHI BƠI (Swimming Water Ripples)
         // ==========================================
         renderWaterRipples(g2d, camera, stageId);
+        if (stage.hasCurrentZones()) {
+            CurrentRenderer.renderCurrentZones(g2d, camera, activeChunks, ambientTimer);
+        }
 
         // ==========================================
         // LỚP 2.5: ĐÀN CÁ HẬU CẢNH BIỂN SÂU (Map 2 Background Fish Schools)
@@ -1037,6 +1045,14 @@ public class LayeredRenderer {
         renderYSorted(g2d, camera, activeChunks, player, aiSnakes, bosses, preys, crocodiles, stageId);
         bearWindupTelegraphDrawn = false;
         snakeWindupTelegraphDrawn = false;
+
+        // ==========================================
+        // LỚP 4.1: BỤI RẬM CHE TẦM NHÌN TRÊN CÙNG (Map 1 COVER_BUSH - Sau PlayerSnake & AISnake)
+        // ==========================================
+        if (stage.hasCoverBushes()) {
+            initPropSprites();
+            TerrainPropRenderer.renderCoverBushesTopLayer(g2d, camera, activeChunks, player, ambientTimer, cachedBushVariants[0]);
+        }
 
         // ==========================================
         // LỚP 4.2: SINH VẬT RẶNG SAN HÔ (Map 2 Reef Fish & Crevice Bubbles)
@@ -1149,7 +1165,7 @@ public class LayeredRenderer {
                     int sh = Math.max(4, Math.round(sw * SHADOW_HEIGHT_RATIO));
                     Point2D.Double pos = camera.worldToScreen(p.getX() + offX, p.getY() + 4 + offY);
                     drawCachedShadow(g, pos.x, pos.y, sw, sh, isWater);
-                } else if (p.getType() == WorldProp.Type.WALL) {
+                } else if (p.getType() == WorldProp.Type.WALL || p.getType() == WorldProp.Type.VOLCANIC_ROCK) {
                     int footW = (int) (pw * 0.80);
                     int sw = Math.round(footW * SHADOW_WIDTH_RATIO);
                     int sh = Math.max(4, Math.round(sw * SHADOW_HEIGHT_RATIO));
@@ -1366,6 +1382,7 @@ public class LayeredRenderer {
         // 1. Thêm Props (Cây, Bụi, Đá, Hang, Bẫy, Tường) sắp xếp theo y của chân (điểm tiếp đất của sprite)
         for (Chunk c : chunks) {
             for (WorldProp p : c.getProps()) {
+                if (p.getType() == WorldProp.Type.COVER_BUSH) continue;
                 if (!camera.isVisible(p.getX(), p.getY(), 64)) continue;
                 double footY;
                 if (p.getType() == WorldProp.Type.TREE) {
@@ -1378,7 +1395,7 @@ public class LayeredRenderer {
                     footY = p.getY() + p.getHeight() * 0.35;
                 } else if (p.getType() == WorldProp.Type.TRAP) {
                     footY = p.getY() + 4;
-                } else if (p.getType() == WorldProp.Type.WALL) {
+                } else if (p.getType() == WorldProp.Type.WALL || p.getType() == WorldProp.Type.VOLCANIC_ROCK) {
                     footY = p.getY() + p.getHeight() * 0.35;
                 } else {
                     footY = p.getY() + p.getHeight() * 0.30;
@@ -1520,6 +1537,7 @@ public class LayeredRenderer {
                 }
             }
             case WALL -> drawWall(g, pos.x, pos.y, prop.getWidth(), prop.getHeight());
+            case VOLCANIC_ROCK -> LavaRenderer.drawVolcanicRock(g, pos.x, pos.y, prop.getWidth(), prop.getHeight(), prop.getVariant());
             case BUSH -> {
                 double swayPhase = prop.getX() * 0.04 + prop.getY() * 0.06;
                 if (stageId == 2) {
@@ -2083,6 +2101,12 @@ public class LayeredRenderer {
         Color borderColor     = inWater ? SNAKE_OUTLINE_WATER[category] : SNAKE_OUTLINE_LAND[category];
         Color bodyColor       = inWater ? SNAKE_BASE_COLOR_WATER[category] : SNAKE_BASE_COLOR[category];
         Color highlightColor  = inWater ? SNAKE_HIGHLIGHT_COLOR_WATER[category] : SNAKE_HIGHLIGHT_COLOR[category];
+
+        if (snake.isBurning() && (System.currentTimeMillis() / 90) % 2 == 0) {
+            borderColor    = new Color(127, 29, 29);
+            bodyColor      = new Color(239, 68, 68);
+            highlightColor = new Color(254, 202, 202);
+        }
 
         Stroke oldStroke = g.getStroke();
 
