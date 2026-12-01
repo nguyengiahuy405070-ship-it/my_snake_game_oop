@@ -289,14 +289,14 @@ public class Prey {
                         double tx = x + Math.cos(angle) * jumpDist;
                         double ty = y + Math.sin(angle) * jumpDist;
 
-                        if (!world.checkCollision(tx, ty, 8.0).collided && (!waterOnly || world.isInWater(tx, ty))) {
+                        if (world.isSafeGround(tx, ty, 8.0) && (!waterOnly || world.isInWater(tx, ty))) {
                             jumpTargetX = tx;
                             jumpTargetY = ty;
                         } else {
-                            // Rút ngắn quãng nhảy nếu gặp bờ tường/đá
+                            // Rút ngắn quãng nhảy nếu gặp bờ tường/đá/dung nham
                             double hx = x + Math.cos(angle) * (jumpDist * 0.5);
                             double hy = y + Math.sin(angle) * (jumpDist * 0.5);
-                            if (!world.checkCollision(hx, hy, 8.0).collided && (!waterOnly || world.isInWater(hx, hy))) {
+                            if (world.isSafeGround(hx, hy, 8.0) && (!waterOnly || world.isInWater(hx, hy))) {
                                 jumpTargetX = hx;
                                 jumpTargetY = hy;
                             } else {
@@ -597,7 +597,7 @@ public class Prey {
         double nx = x + Math.cos(angle) * moveSpeed * dt;
         double ny = y + Math.sin(angle) * moveSpeed * dt;
 
-        if (!world.checkCollision(nx, ny, 8.0).collided && (!waterOnly || world.isInWater(nx, ny))) {
+        if (world.isSafeGround(nx, ny, 8.0) && (!waterOnly || world.isInWater(nx, ny))) {
             x = nx;
             y = ny;
         } else {

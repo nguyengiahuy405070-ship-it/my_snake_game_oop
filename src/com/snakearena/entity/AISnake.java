@@ -20,6 +20,9 @@ public class AISnake extends Snake {
     private boolean isHuntingPlayer = false;
     private double targetLockTimer = 0.0;
     private Prey lockedPrey = null;
+    private double avoidTimer = 0.0;
+    private double avoidAngle = 0.0;
+    private int steerDir = (Math.random() < 0.5) ? 1 : -1;
 
     public AISnake(double x, double y) {
         this(x, y, (Math.random() < 0.60) ? Role.HUNTER : Role.FORAGER);
@@ -38,11 +41,13 @@ public class AISnake extends Snake {
         if (role == Role.HUNTER && player != null && player.isAlive()) {
             double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
 
-            // NẾU NGƯỜI CHƠI ẨN NẤP TRONG BỤI RẬM -> RẮN AI MẤT DẤU VẾT!
-            if (player.isHidden()) {
-                isHuntingPlayer = false;
-            } else if (distToPlayer < Config.Ecosystem.AI_HUNTER_AGGRO_RADIUS) {
-                // Người chơi lộ diện trong tầm săn -> Rắn AI lao vào truy đuổi!
+            // NẾU NGƯỜI CHƠI ẨN NẤP TRONG BỤI RẬM -> KHÔNG THỂ KHÓA TỪ XA NẾU CHƯA TIẾN VÀO SÁT BỤI!
+            double detectRadius = player.isHidden()
+                    ? Config.Terrain.BUSH_CLOSE_DETECT_RADIUS
+                    : Config.Ecosystem.AI_HUNTER_AGGRO_RADIUS;
+
+            if (distToPlayer <= detectRadius) {
+                // Người chơi lộ diện hoặc Rắn AI đã tiến sát bụi rậm -> Truy đuổi!
                 isHuntingPlayer = true;
                 targetAngle = Math.atan2(player.getY() - y, player.getX() - x);
                 speed = Config.Ecosystem.AI_HUNTER_SPEED;
@@ -77,6 +82,64 @@ public class AISnake extends Snake {
             } else {
                 if (Math.random() < 0.03) {
                     targetAngle += (Math.random() - 0.5) * 1.4;
+                }
+            }
+        }
+
+        // Thoát khẩn cấp nếu AI đang nằm bên trong vũng dung nham (quét 16 hướng ở 40-120px)
+        if (world.isOnLava(x, y)) {
+            double[] scanDists = { 40.0, 80.0, 120.0 };
+            outerEscape:
+            for (double d : scanDists) {
+                for (int i = 0; i < 16; i++) {
+                    double candAngle = i * (Math.PI * 2.0 / 16.0);
+                    double tx = x + Math.cos(candAngle) * d;
+                    double ty = y + Math.sin(candAngle) * d;
+                    if (world.isSafeGround(tx, ty, 12.0)) {
+                        avoidAngle = candAngle;
+                        targetAngle = candAngle;
+                        avoidTimer = 0.40;
+                        break outerEscape;
+                    }
+                }
+            }
+        } else if (avoidTimer > 0) {
+            // Né vũng dung nham (Map 3) và đá chắn / tường cản đường
+            avoidTimer -= dt;
+            targetAngle = avoidAngle;
+        } else {
+            double lookShort = 32.0;
+            double lookLong = 56.0;
+
+            boolean dangerCurrent = world.isOnLava(x + Math.cos(angle) * lookShort, y + Math.sin(angle) * lookShort)
+                    || world.isOnLava(x + Math.cos(angle) * lookLong, y + Math.sin(angle) * lookLong)
+                    || world.checkCollision(x + Math.cos(angle) * lookShort, y + Math.sin(angle) * lookShort, 12.0).collided;
+
+            boolean dangerTarget = world.isOnLava(x + Math.cos(targetAngle) * lookShort, y + Math.sin(targetAngle) * lookShort)
+                    || world.isOnLava(x + Math.cos(targetAngle) * lookLong, y + Math.sin(targetAngle) * lookLong)
+                    || world.checkCollision(x + Math.cos(targetAngle) * lookShort, y + Math.sin(targetAngle) * lookShort, 12.0).collided;
+
+            if (dangerCurrent || dangerTarget) {
+                double baseAngle = dangerCurrent ? angle : targetAngle;
+                double[] steerOffsets = {
+                    steerDir * 0.65, -steerDir * 0.65,
+                    steerDir * 1.30, -steerDir * 1.30,
+                    steerDir * 2.00, -steerDir * 2.00,
+                    Math.PI
+                };
+                for (double off : steerOffsets) {
+                    double candAngle = baseAngle + off;
+                    double lx = x + Math.cos(candAngle) * lookLong;
+                    double ly = y + Math.sin(candAngle) * lookLong;
+                    double sx = x + Math.cos(candAngle) * lookShort;
+                    double sy = y + Math.sin(candAngle) * lookShort;
+                    if (!world.isOnLava(lx, ly) && !world.isOnLava(sx, sy)
+                            && !world.checkCollision(sx, sy, 12.0).collided) {
+                        avoidAngle = candAngle;
+                        targetAngle = candAngle;
+                        avoidTimer = 0.32; // Giữ hướng né 0.32s tránh lắc qua lại ở mép hồ
+                        break;
+                    }
                 }
             }
         }

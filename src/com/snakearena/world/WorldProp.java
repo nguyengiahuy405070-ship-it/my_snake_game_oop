@@ -9,6 +9,8 @@ public class WorldProp {
         ROCK,
         MOUNTAIN,
         BUSH,
+        COVER_BUSH,
+        VOLCANIC_ROCK,
         CAVE,
         TRAP,
         WALL

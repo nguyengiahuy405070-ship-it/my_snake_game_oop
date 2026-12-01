@@ -330,9 +330,8 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
         // Khởi tạo các con rắn AI cạnh tranh
         for (int i = 0; i < Config.Ecosystem.TARGET_AI; i++) {
-            double angle = Math.random() * Math.PI * 2.0;
-            double dist = 600.0 + Math.random() * 400.0;
-            aiSnakes.add(new AISnake(player.getX() + Math.cos(angle) * dist, player.getY() + Math.sin(angle) * dist));
+            double[] pt = EnvironmentHazards.findSafeSpawnPoint(world, player.getX(), player.getY(), 600.0, 1000.0, 16.0);
+            aiSnakes.add(new AISnake(pt[0], pt[1]));
         }
 
         // Khởi tạo cá sấu trong các đầm nước xung quanh (Màn 2 nhiều cá sấu hơn do đầm lầy mở rộng)
@@ -396,10 +395,18 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
     private void spawnPrey(boolean near) {
         double angle = Math.random() * Math.PI * 2.0;
-        double dist = near ? (150.0 + Math.random() * 450.0)
-                : (Config.Ecosystem.SPAWN_MIN_DIST + Math.random() * (Config.Ecosystem.SPAWN_MAX_DIST - Config.Ecosystem.SPAWN_MIN_DIST));
-        double px = player.getX() + Math.cos(angle) * dist;
-        double py = player.getY() + Math.sin(angle) * dist;
+        double minD = near ? 150.0 : Config.Ecosystem.SPAWN_MIN_DIST;
+        double maxD = near ? 600.0 : Config.Ecosystem.SPAWN_MAX_DIST;
+        double px, py;
+        if (!stage.isWaterWorld()) {
+            double[] pt = EnvironmentHazards.findSafeSpawnPoint(world, player.getX(), player.getY(), minD, maxD, 16.0);
+            px = pt[0];
+            py = pt[1];
+        } else {
+            double dist = minD + Math.random() * (maxD - minD);
+            px = player.getX() + Math.cos(angle) * dist;
+            py = player.getY() + Math.sin(angle) * dist;
+        }
 
         double roll = Math.random();
         Prey.Type type;
@@ -483,6 +490,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
 
         // 2. Cập nhật rắn người chơi
         player.update(dt, world, particles);
+        EnvironmentHazards.applyLavaHazard(player, dt, true, world, particles, texts);
 
         // 2.1. Kiểm tra dịch chuyển xuyên hang đá (Ngẫu nhiên xuyên qua 1 hang khác)
         if (player.getCaveCooldown() <= 0) {
@@ -535,11 +543,12 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 it.remove();
             } else {
                 ai.updateAI(dt, world, preys, player, particles);
+                EnvironmentHazards.applyLavaHazard(ai, dt, false, world, particles, texts);
             }
         }
         while (aiSnakes.size() < Config.Ecosystem.TARGET_AI) {
-            double angle = Math.random() * Math.PI * 2.0;
-            aiSnakes.add(new AISnake(player.getX() + Math.cos(angle) * 900.0, player.getY() + Math.sin(angle) * 900.0));
+            double[] pt = EnvironmentHazards.findSafeSpawnPoint(world, player.getX(), player.getY(), 900.0, 900.0, 16.0);
+            aiSnakes.add(new AISnake(pt[0], pt[1]));
         }
 
         // 6. Kiểm tra sập bẫy thú (Người chơi giẫm phải bẫy kẹp)
@@ -766,6 +775,12 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             PoisonBolt bolt = it.next();
             bolt.update(dt, particles);
             if (!bolt.isAlive()) {
+                it.remove();
+                continue;
+            }
+            // Đạn bị chặn bởi tường đá / đá chắn núi lửa (VOLCANIC_ROCK) / lõi rạn san hô
+            if (world.checkCollision(bolt.getX(), bolt.getY(), 8.0).collided) {
+                if (particles != null) particles.spawnPoisonSplash(bolt.getX(), bolt.getY());
                 it.remove();
                 continue;
             }
@@ -1244,15 +1259,16 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 }
                 case STAGE_SELECT -> {
                     int card = renderer.getHoveredStageCard(w, h, pt);
-                    if (card == 1) {
-                        SoundManager.playButtonClick();
-                        startStage(1);
-                    } else if (card == 2) {
-                        SoundManager.playButtonClick();
-                        startStage(2);
-                    } else if (card == 99) {
+                    if (card == 99) {
                         SoundManager.playButtonClick();
                         setGameState(GameState.MAIN_MENU);
+                        gameState = GameState.MAIN_MENU;
+                    } else if (card > 0) {
+                        Stage selected = StageRegistry.get(card);
+                        if (selected != null && selected.getId() == card && selected.isPlayable()) {
+                            SoundManager.playButtonClick();
+                            startStage(card);
+                        }
                     }
                     return;
                 }
