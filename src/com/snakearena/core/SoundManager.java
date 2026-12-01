@@ -6,6 +6,8 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.SourceDataLine;
 import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,18 +53,31 @@ public final class SoundManager {
         currentBackgroundMusic = resourcePath;
         backgroundMusicShouldRun = true;
         if (!soundEnabled) return;
-        try (InputStream raw = SoundManager.class.getResourceAsStream(resourcePath)) {
-            if (raw == null) {
-                System.err.println("Khong tim thay nhac nen: " + resourcePath);
-                currentBackgroundMusic = null;
-                backgroundMusicShouldRun = false;
-                return;
+
+        InputStream raw = SoundManager.class.getResourceAsStream(resourcePath);
+        if (raw == null) {
+            File fallbackFile = new File("resources" + resourcePath);
+            if (fallbackFile.exists() && fallbackFile.isFile()) {
+                try {
+                    raw = new FileInputStream(fallbackFile);
+                } catch (Exception e) {
+                    System.err.println("Khong the mo file fallback " + fallbackFile.getPath() + ": " + e.getMessage());
+                }
             }
-            try (AudioInputStream audio = AudioSystem.getAudioInputStream(new BufferedInputStream(raw))) {
-                backgroundMusicClip = AudioSystem.getClip();
-                backgroundMusicClip.open(audio);
-                backgroundMusicClip.loop(Clip.LOOP_CONTINUOUSLY);
-            }
+        }
+
+        if (raw == null) {
+            System.err.println("Khong tim thay nhac nen: " + resourcePath);
+            currentBackgroundMusic = null;
+            backgroundMusicShouldRun = false;
+            return;
+        }
+
+        try (InputStream streamToClose = raw;
+             AudioInputStream audio = AudioSystem.getAudioInputStream(new BufferedInputStream(streamToClose))) {
+            backgroundMusicClip = AudioSystem.getClip();
+            backgroundMusicClip.open(audio);
+            backgroundMusicClip.loop(Clip.LOOP_CONTINUOUSLY);
         } catch (Exception e) {
             System.err.println("Khong the phat nhac nen " + resourcePath + ": " + e.getMessage());
             closeBackgroundMusic();

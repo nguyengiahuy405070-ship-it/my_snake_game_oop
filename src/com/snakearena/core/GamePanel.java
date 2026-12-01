@@ -1262,7 +1262,6 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                     if (card == 99) {
                         SoundManager.playButtonClick();
                         setGameState(GameState.MAIN_MENU);
-                        gameState = GameState.MAIN_MENU;
                     } else if (card > 0) {
                         Stage selected = StageRegistry.get(card);
                         if (selected != null && selected.getId() == card && selected.isPlayable()) {
