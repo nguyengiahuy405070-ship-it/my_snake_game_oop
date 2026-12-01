@@ -953,6 +953,7 @@ public class LayeredRenderer {
 
     private final List<Cloud> clouds = new ArrayList<>();
     private double ambientTimer = 0.0;
+    private final MinimapRenderer minimapRenderer = new MinimapRenderer();
 
     public LayeredRenderer() {
         // Khởi tạo các bộ đệm tái sử dụng
@@ -989,6 +990,7 @@ public class LayeredRenderer {
                                   ParticleSystem particles, FloatingTextManager texts, double dt, int stageId) {
         // Cập nhật thời gian môi trường đồng bộ
         ambientTimer += dt;
+        minimapRenderer.syncWorldContext(activeChunks, crocodiles, stageId);
 
         // Reset throttle nướng ảnh tĩnh mảng cỏ và cụm san hô trong frame hiện tại
         GrassPatch.resetFrameBakeCount();
@@ -7453,81 +7455,7 @@ public class LayeredRenderer {
 
     private void renderMinimap(Graphics2D g, int viewW, int viewH,
                                PlayerSnake player, List<AISnake> aiSnakes, List<Boss> bosses, List<Prey> preys) {
-        int size = 110;
-        int x = viewW - size - 16;
-        int y = 58;
-        double range = 900.0;
-        double scale = (size / 2.0) / range;
-
-        // Nền radar
-        g.setColor(new Color(15, 23, 20, 215));
-        g.fillRoundRect(x, y, size, size, 12, 12);
-        g.setColor(new Color(34, 197, 94, 140));
-        g.drawRoundRect(x, y, size, size, 12, 12);
-
-        int cx = x + size / 2;
-        int cy = y + size / 2;
-
-        // Vòng tròn radar
-        g.setColor(new Color(74, 222, 128, 45));
-        g.drawOval(cx - size * 2 / 5, cy - size * 2 / 5, size * 4 / 5, size * 4 / 5);
-
-        // Chấm con mồi (Xanh lá)
-        g.setColor(new Color(134, 239, 172));
-        for (Prey p : preys) {
-            if (!p.isAlive()) continue;
-            int rx = (int) (cx + (p.getX() - player.getX()) * scale);
-            int ry = (int) (cy + (p.getY() - player.getY()) * scale);
-            if (rx >= x + 4 && rx <= x + size - 4 && ry >= y + 4 && ry <= y + size - 4) {
-                g.fillRect(rx - 1, ry - 1, 3, 3);
-            }
-        }
-
-        // Chấm rắn AI (Đỏ)
-        g.setColor(new Color(239, 68, 68));
-        for (AISnake ai : aiSnakes) {
-            if (!ai.isAlive()) continue;
-            int rx = (int) (cx + (ai.getX() - player.getX()) * scale);
-            int ry = (int) (cy + (ai.getY() - player.getY()) * scale);
-            if (rx >= x + 4 && rx <= x + size - 4 && ry >= y + 4 && ry <= y + size - 4) {
-                g.fillRect(rx - 2, ry - 2, 4, 4);
-            }
-        }
-
-        // ĐÁNH DẤU BOSS TRÊN BẢN ĐỒ BẰNG HÌNH VƯƠNG MIỆN 👑
-        for (Boss boss : bosses) {
-            if (!boss.isAlive()) continue;
-            double dx = boss.getX() - player.getX();
-            double dy = boss.getY() - player.getY();
-            int rx = (int) (cx + dx * scale);
-            int ry = (int) (cy + dy * scale);
-
-            int minBound = x + 10;
-            int maxBound = x + size - 10;
-            boolean insideRadar = (rx >= minBound && rx <= maxBound && ry >= minBound && ry <= maxBound);
-
-            if (insideRadar) {
-                // Boss nằm trong phạm vi radar: Vẽ Vương Miện Vàng 👑 với hào quang nhấp nháy
-                drawCrownIcon(g, rx, ry, 12, true);
-            } else {
-                // Boss nằm ngoài phạm vi radar: Ghim vào viền Radar kèm mũi tên chỉ hướng chính xác!
-                double angle = Math.atan2(dy, dx);
-                double edgeR = (size / 2.0) - 8.0;
-                int edgeX = (int) (cx + Math.cos(angle) * edgeR);
-                int edgeY = (int) (cy + Math.sin(angle) * edgeR);
-
-                drawCrownIcon(g, edgeX, edgeY, 10, false);
-
-                // Mũi tên chỉ hướng ra viền
-                g.setColor(new Color(250, 204, 21));
-                g.drawLine(edgeX, edgeY, (int) (edgeX + Math.cos(angle) * 5), (int) (edgeY + Math.sin(angle) * 5));
-            }
-        }
-
-        // Tâm người chơi (Vàng)
-        g.setColor(new Color(250, 204, 21));
-        g.fillOval(cx - 3, cy - 3, 6, 6);
-        g.drawLine(cx, cy, (int) (cx + Math.cos(player.getAngle()) * 8), (int) (cy + Math.sin(player.getAngle()) * 8));
+        minimapRenderer.render(g, viewW, viewH, player, aiSnakes, bosses, preys, ambientTimer);
     }
 
     private void drawCrownIcon(Graphics2D g, int cx, int cy, int size, boolean drawPulsingRing) {
