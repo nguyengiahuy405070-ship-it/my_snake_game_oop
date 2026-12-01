@@ -172,10 +172,10 @@ public class Config {
         public static final double BOSS_MANA_REGEN_RECOVERY = 35.0; // Hồi nhanh trong 2s nghỉ (+70 MP)
 
         // Cấp 2 Boss (Màn 1): Bạch Mao Hùng
-        public static final int BEAR_MAX_HP = 650;
+        public static final int BEAR_MAX_HP = 580;
         public static final double BEAR_BASE_SPEED = 105.0;
         public static final double BEAR_CHARGE_SPEED = 185.0;
-        public static final int BEAR_DAMAGE = 35;
+        public static final int BEAR_DAMAGE = 32;
         public static final double BEAR_LUNGE_MANA_COST = 40.0;
 
         // Máy trạng thái đòn lao - táp - lùi của Boss Gấu
@@ -192,7 +192,7 @@ public class Config {
         public static final double BEAR_RETREAT_SPEED = 170.0;
         public static final double BEAR_RETREAT_DAMAGE_MULT = 1.25;
         public static final double BEAR_RECOVER_TIME = BOSS_RECOVERY_DURATION; // 2.0 giây đứng yên hồi mana
-        public static final double BEAR_ATTACK_COOLDOWN = 0.8;
+        public static final double BEAR_ATTACK_COOLDOWN = 1.2;
         public static final double BEAR_STUN_RECOVERY_COOLDOWN = 1.0;
         public static final double BEAR_HIT_STOP_TIME = 0.06;
 
@@ -204,15 +204,15 @@ public class Config {
         public static final double BEAR_ENRAGE_DOUBLE_LUNGE_CHANCE = 0.35;
 
         // Kỹ năng đặc biệt của Boss Gấu: "Lao lại đập đất" (Ground Slam)
-        public static final double BEAR_SLAM_COOLDOWN = 10.0;            // Thời gian hồi chiêu Ground Slam (10.0s)
-        public static final double BEAR_SLAM_ROAR_TIME = 0.85;           // Bước 1: Gầm khóa mục tiêu (Target Lock)
+        public static final double BEAR_SLAM_COOLDOWN = 11.5;            // Thời gian hồi chiêu Ground Slam (10.0s)
+        public static final double BEAR_SLAM_ROAR_TIME = 0.95;           // Bước 1: Gầm khóa mục tiêu (Target Lock)
         public static final double BEAR_SLAM_CHARGE_SPEED = 340.0;       // Bước 2: Tốc độ phi nước đại cực nhanh
         public static final double BEAR_SLAM_CHARGE_MAX_DIST = 380.0;    // Tầm lao tối đa
         public static final double BEAR_SLAM_LEAP_TIME = 0.45;           // Bước 3: Nhảy lên lấy đà (The Slam Prep)
         public static final double BEAR_SLAM_LEAP_HEIGHT = 38.0;         // Độ cao nhảy parabol
         public static final double BEAR_SLAM_IMPACT_TIME = 0.35;         // Bước 4: Đập đất chấn động (Ground Impact)
         public static final double BEAR_SLAM_AOE_RADIUS = 115.0;         // Bán kính vùng đập AoE OverlapCircle
-        public static final int    BEAR_SLAM_DAMAGE = 55;                // Sát thương diện rộng nặng nề
+        public static final int    BEAR_SLAM_DAMAGE = 45;                // Sát thương diện rộng nặng nề
         public static final double BEAR_SLAM_KNOCKBACK_FORCE = 160.0;    // Lực hất văng (Knockback) rắn
         public static final double BEAR_SLAM_SHAKE_INTENSITY = 22.0;     // Độ rung camera
         public static final double BEAR_SLAM_RECOVERY_TIME = 1.5;        // Bước 5: Khựng lại mệt mỏi hồi sức (1.5s)
@@ -237,12 +237,12 @@ public class Config {
         public static final double PYTHON_SKILL_COOLDOWN = 2.4;
 
         // Boss 1 Màn 2 (Đại Dương): Bạch Tuộc Cự Đại (Giant Octopus / Kraken)
-        public static final int OCTOPUS_MAX_HP = 750;
-        public static final double OCTOPUS_SPEED = 120.0;
-        public static final int OCTOPUS_DAMAGE = 38;
+        public static final int OCTOPUS_MAX_HP = 720;
+        public static final double OCTOPUS_SPEED = 110.0;
+        public static final int OCTOPUS_DAMAGE = 34;
         public static final double OCTOPUS_INK_MANA_COST = 40.0;
-        public static final int OCTOPUS_INK_DAMAGE = 20;
-        public static final double OCTOPUS_SKILL_COOLDOWN = 4.0;
+        public static final int OCTOPUS_INK_DAMAGE = 16;
+        public static final double OCTOPUS_SKILL_COOLDOWN = 6.0;
 
         // Boss 2 Màn 2 (Đại Dương): Hải Long Cự Thần (Thần Thú Đại Dương Sâu)
         public static final int SWAMP_KING_MAX_HP = 1350;
