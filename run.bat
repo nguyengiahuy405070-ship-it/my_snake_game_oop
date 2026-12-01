@@ -1,16 +1,23 @@
+
 @echo off
-echo ==============================================
-echo  Launching Snake Arena: Infinite Ecosystem (Java)
-echo ==============================================
+echo ==========================================
+echo Launching Snake Arena: Infinite Ecosystem (Java)
+echo ==========================================
 
-if not exist bin\assets (
-    if not exist bin mkdir bin
-    xcopy /E /I /Y src\assets bin\assets >nul
+echo [INFO] Compiling Java source...
+javac -encoding UTF-8 -d bin -sourcepath src src/com/snakearena/Main.java
+
+if errorlevel 1 (
+    echo [ERROR] Compilation failed!
+    pause
+    exit /b 1
 )
 
-if not exist bin\com\snakearena\Main.class (
-    echo [INFO] Binaries not found, compiling first...
-    javac -encoding UTF-8 -d bin -sourcepath src src/com/snakearena/Main.java
-)
+echo [INFO] Copying audio files...
+if not exist bin\audio mkdir bin\audio
+xcopy /E /I /Y resources\audio bin\audio
 
+echo [INFO] Starting game...
 java -cp bin com.snakearena.Main
+
+pause

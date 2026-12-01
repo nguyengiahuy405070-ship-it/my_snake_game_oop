@@ -126,7 +126,10 @@ public abstract class Stage {
         }
         return true;
     }
-
+    /** Đường dẫn nhạc nền của map. */
+    public String getBackgroundMusicPath() {
+        return null;
+    }
     @Override
     public String toString() {
         return "Stage " + getId() + ": " + getName();

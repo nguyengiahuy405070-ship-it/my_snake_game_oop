@@ -8,6 +8,10 @@ import java.awt.Color;
 public class ForestStage extends Stage {
 
     @Override public int getId() { return 1; }
+    @Override
+    public String getBackgroundMusicPath() {
+        return "/audio/forest.wav";
+    }
     @Override public String getName() { return "Thảo Nguyên"; }
     @Override public String getDescription() {
         return "Rừng xanh rộng lớn với hồ cá sấu và đại bàng săn mồi từ trên cao.";

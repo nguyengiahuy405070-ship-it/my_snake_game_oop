@@ -7,6 +7,10 @@ import java.awt.Color;
 public class OceanStage extends Stage {
 
     @Override public int getId() { return 2; }
+    @Override
+    public String getBackgroundMusicPath() {
+        return "/audio/ocean.wav";
+    }
     @Override public String getName() { return "Đại Dương"; }
     @Override public String getDescription() {
         return "Thế giới nước sâu đầy hiểm nguy với hải âu vồ mồi và thủy quái.";
