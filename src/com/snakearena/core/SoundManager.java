@@ -173,6 +173,17 @@ public final class SoundManager {
         if (!soundEnabled) return;
         soundPool.submit(() -> playToneSweep(440, 660, 45, 0.35f, WaveType.SQUARE));
     }
+    /**
+    * Am thanh dung nham soi va boc chay.
+    */
+    public static void playLava() {
+        if (!soundEnabled) return;
+
+        soundPool.submit(() -> {
+            playTone(140, 220, 0.26f, WaveType.NOISE);
+            playToneSweep(110, 65, 180, 0.18f, WaveType.TRIANGLE);
+        });
+    }
 
     private enum WaveType { SQUARE, TRIANGLE, SAWTOOTH, NOISE }
     private static void playTone(int frequency, int durationMs, float volume, WaveType wave) {
