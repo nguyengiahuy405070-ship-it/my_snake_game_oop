@@ -37,6 +37,13 @@ public class Eagle {
     private double altitude = 360.0; // Độ cao (360: bầu trời, 0: mặt đất)
     private double exitVx = 0.0;
     private double exitVy = 0.0;
+    private double vx = 0.0;
+    private double vy = 0.0;
+    private boolean facingRight = true;
+    private double bankAngle = 0.0;
+    private double orbitAngle = Math.random() * Math.PI * 2.0;
+    private double swoopStartX = 0.0;
+    private double swoopStartY = 0.0;
 
     private boolean alive = true;
     private double wingTimer = 0.0;
@@ -89,14 +96,33 @@ public class Eagle {
                     }
                 }
 
-                // Vị trí đại bàng trên cao lượn quanh điểm ngắm
-                x = groundX + Math.sin(wingTimer * 3.0) * 40.0;
-                y = groundY - 180.0 + Math.cos(wingTimer * 2.0) * 20.0;
+                // Quỹ đạo lượn vòng hình số 8 / elip mượt mà phía trên mục tiêu
+                orbitAngle += dt * (locked ? 1.45 : 2.35);
+                double orbitR = (stageId == 2) ? (locked ? 36.0 : 72.0) : 44.0;
+                double targetSkyX = groundX + Math.cos(orbitAngle) * orbitR;
+                double targetSkyY = groundY - 180.0 + Math.sin(orbitAngle * 2.0) * 22.0;
+                double smooth = 1.0 - Math.exp(-6.5 * Math.max(0.001, dt));
+                double nx = x + (targetSkyX - x) * smooth;
+                double ny = y + (targetSkyY - y) * smooth;
+                if (dt > 1e-6) {
+                    vx = (nx - x) / dt;
+                    vy = (ny - y) / dt;
+                    if (Math.abs(vx) > 8.0) {
+                        facingRight = (vx >= 0.0);
+                    }
+                }
+                x = nx;
+                y = ny;
+                double targetBank = Math.max(-0.32, Math.min(0.32, vy * 0.0022));
+                bankAngle += (targetBank - bankAngle) * (1.0 - Math.exp(-8.0 * Math.max(0.001, dt)));
 
                 if (timer <= 0) {
                     // Chuyển sang giai đoạn LAO XUỐNG (SWOOP)
                     state = State.SWOOP;
                     timer = Config.Ecosystem.EAGLE_DIVE_TIME;
+                    swoopStartX = x;
+                    swoopStartY = y;
+                    facingRight = (groundX >= x);
                     SoundManager.playEagleDive();
                 }
             }
@@ -104,19 +130,37 @@ public class Eagle {
             case SWOOP -> {
                 timer -= dt;
                 double progress = Math.max(0.0, Math.min(1.0, 1.0 - (timer / Config.Ecosystem.EAGLE_DIVE_TIME)));
+                // Đường cong gia tốc mượt (Ease-In-Cubic / Smoothstep kết hợp)
+                double eased = Math.pow(progress, 1.8);
 
-                // Độ cao rơi thẳng đứng xuống mặt đất
-                altitude = 360.0 * (1.0 - progress);
-                x = groundX;
-                y = groundY - altitude * 0.5;
+                altitude = 360.0 * (1.0 - eased);
+                double targetY = groundY - altitude * 0.5;
+                double nx = swoopStartX + (groundX - swoopStartX) * eased;
+                double ny = swoopStartY + (targetY - swoopStartY) * eased;
+                if (dt > 1e-6) {
+                    vx = (nx - x) / dt;
+                    vy = (ny - y) / dt;
+                }
+                x = nx;
+                y = ny;
+                double diveBank = (facingRight ? 0.36 : -0.36) * (1.0 - progress * 0.5);
+                bankAngle += (diveBank - bankAngle) * (1.0 - Math.exp(-10.0 * Math.max(0.001, dt)));
 
                 if (timer <= 0 && !impactDone) {
                     impactDone = true;
                     altitude = 0.0;
 
-                    // ĐẬP XUỐNG MẶT ĐẤT (IMPACT)
+                    // ĐẬP XUỐNG MẶT ĐẤT / MẶT BIỂN (IMPACT)
                     if (camera != null) camera.shake(22.0);
-                    if (particles != null) particles.spawnTrapSparks(groundX, groundY);
+                    if (particles != null) {
+                        if (stageId == 2) {
+                            particles.spawnWaterSplashRing(groundX, groundY);
+                            particles.spawnWaterBubble(groundX - 10, groundY);
+                            particles.spawnWaterBubble(groundX + 10, groundY);
+                        } else {
+                            particles.spawnTrapSparks(groundX, groundY);
+                        }
+                    }
 
                     // 1. Kiểm tra sát thương lên Rắn (Người chơi & AI)
                     boolean hitAny = false;
@@ -142,18 +186,22 @@ public class Eagle {
                                 }
                             } else {
                                 // Vồ trúng mục tiêu lộ diện: CHỈ GÂY SÁT THƯƠNG, TUYỆT ĐỐI KHÔNG QUẮP HAY NHẤC LÊN!
-                                if (snake.takeDamage(Config.Ecosystem.EAGLE_DAMAGE, camera)) {
+                                int dmg = Config.Ecosystem.EAGLE_DAMAGE;
+                                if (snake.isPlayer()) {
+                                    dmg = Math.max(1, (int) Math.round(dmg * com.snakearena.stage.StageRegistry.get(stageId).getAerialDamageMultiplier(player)));
+                                }
+                                if (snake.takeDamageAt(dmg, groundX, groundY, camera)) {
                                     hitAny = true;
                                     if (texts != null) {
                                         if (snake.isPlayer()) {
                                             String pMsg = (stageId == 2)
-                                                    ? "⚡ HẢI ÂU VỒ TRÚNG (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!"
-                                                    : "⚡ ĐẠI BÀNG VỒ TRÚNG (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!";
+                                                    ? "⚡ HẢI ÂU VỒ TRÚNG (-" + dmg + " HP)!"
+                                                    : "⚡ ĐẠI BÀNG VỒ TRÚNG (-" + dmg + " HP)!";
                                             texts.spawn(snake.getX(), snake.getY() - 36, pMsg, new Color(239, 68, 68), 2.2, 16);
                                         } else {
                                             String aiMsg = (stageId == 2)
-                                                    ? "⚡ HẢI ÂU BẮT CÁ MẬP (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!"
-                                                    : "⚡ ĐẠI BÀNG BẮT RẮN AI (-" + Config.Ecosystem.EAGLE_DAMAGE + " HP)!";
+                                                    ? "⚡ HẢI ÂU BẮT CÁ MẬP (-" + dmg + " HP)!"
+                                                    : "⚡ ĐẠI BÀNG BẮT RẮN AI (-" + dmg + " HP)!";
                                             texts.spawn(snake.getX(), snake.getY() - 28, aiMsg, new Color(248, 113, 113), 1.8, 14);
                                         }
                                     }
@@ -188,10 +236,11 @@ public class Eagle {
                     state = State.ASCEND;
                     timer = Config.Ecosystem.EAGLE_ASCEND_TIME;
 
-                    // Hướng bay vút ra xa
+                    // Hướng bay vút ra xa theo đường cong parabol
                     double exitAngle = -Math.PI * 0.4 + (Math.random() - 0.5) * 0.6;
                     exitVx = Math.cos(exitAngle) * 320.0;
                     exitVy = Math.sin(exitAngle) * 320.0;
+                    facingRight = (exitVx >= 0.0);
                 }
             }
 
@@ -199,10 +248,15 @@ public class Eagle {
                 timer -= dt;
                 double progress = Math.max(0.0, Math.min(1.0, 1.0 - (timer / Config.Ecosystem.EAGLE_ASCEND_TIME)));
 
-                // Bay vút lên cao
-                altitude = 480.0 * progress;
-                x += exitVx * dt;
-                y += exitVy * dt;
+                // Bay vút lên cao theo đường cong parabol tự nhiên
+                double easeOut = 1.0 - (1.0 - progress) * (1.0 - progress);
+                altitude = 480.0 * easeOut;
+                vx = exitVx;
+                vy = exitVy - 95.0 * progress;
+                x += vx * dt;
+                y += vy * dt;
+                double targetAscendBank = facingRight ? -0.22 : 0.22;
+                bankAngle += (targetAscendBank - bankAngle) * (1.0 - Math.exp(-8.0 * Math.max(0.001, dt)));
 
                 if (timer <= 0) {
                     alive = false; // Rời khỏi màn hình
@@ -226,4 +280,8 @@ public class Eagle {
     public double getExitVx() { return exitVx; }
     public double getExitVy() { return exitVy; }
     public boolean isImpactDone() { return impactDone; }
+    public boolean isFacingRight() { return facingRight; }
+    public double getBankAngle() { return bankAngle; }
+    public double getVx() { return vx; }
+    public double getVy() { return vy; }
 }

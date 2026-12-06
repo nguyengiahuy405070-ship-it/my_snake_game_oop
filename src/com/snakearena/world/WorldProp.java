@@ -11,6 +11,7 @@ public class WorldProp {
         BUSH,
         COVER_BUSH,
         VOLCANIC_ROCK,
+        VOLCANO_SHELTER,
         CAVE,
         TRAP,
         WALL

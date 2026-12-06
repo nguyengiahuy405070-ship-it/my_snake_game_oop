@@ -1,19 +1,31 @@
 package com.snakearena.stage;
 
+import com.snakearena.core.Camera;
 import com.snakearena.entity.Boss;
 import com.snakearena.render.atmosphere.AtmosphereEffect;
 import com.snakearena.render.atmosphere.VolcanoAtmosphere;
 import com.snakearena.entity.Crocodile;
+import com.snakearena.entity.PlayerSnake;
+import com.snakearena.entity.PoisonBolt;
 import com.snakearena.entity.Prey;
+import com.snakearena.entity.VolcanoEcosystem;
+import com.snakearena.render.FloatingTextManager;
+import com.snakearena.render.ParticleSystem;
+import com.snakearena.render.VolcanoEcosystemRenderer;
+import com.snakearena.world.ChunkManager;
+import com.snakearena.world.MeteorManager;
 import java.awt.Color;
+import java.awt.Graphics2D;
+import java.util.List;
 
 /**
  * Màn 3: Núi Lửa.
- * TRẠNG THÁI: KHUNG RỖNG (chưa chơi được). isPlayable() = false nên chưa hiện ở màn chọn map.
- * Cả nhóm sẽ hoàn thiện dần: địa hình, hiệu ứng, sinh vật, giao diện.
- * Khi xong, đổi isPlayable() thành true.
+ * Vùng đất dung nham rực lửa với Bọ Cạp Lửa, sinh vật chịu nhiệt, mưa thiên thạch và Boss Rồng Hư Không.
  */
 public class VolcanoStage extends Stage {
+    private final VolcanoEcosystem ecosystem = new VolcanoEcosystem();
+
+    public VolcanoEcosystem getEcosystem() { return ecosystem; }
 
     @Override public int getId() { return 3; }
     @Override
@@ -27,7 +39,7 @@ public class VolcanoStage extends Stage {
     @Override public String getDifficultyLabel() { return "Khó"; }
     @Override public int getDifficultyStars() { return 3; }
     @Override public String getObjectiveSummary() {
-        return "Sống sót qua dung nham & hạ Rồng Hư Không (Lv2+)";
+        return "Sống sót qua dung nham & hạ Rồng Hư Không (Lv3)";
     }
     @Override public boolean isPlayable() { return true; }
 
@@ -38,6 +50,7 @@ public class VolcanoStage extends Stage {
     @Override public AtmosphereEffect createAtmosphere() { return new VolcanoAtmosphere(); }
     @Override public boolean hasLava() { return true; }
     @Override public boolean hasMeteors() { return true; }
+    @Override public boolean hasVolcanoShelters() { return true; }
     @Override public boolean hasAerialPredator() { return false; }
     @Override public boolean areNativeCreaturesLavaImmune() { return true; }
     @Override public double getPreyExpMultiplier() { return 1.3; }
@@ -89,10 +102,33 @@ public class VolcanoStage extends Stage {
     }
 
     @Override public Boss.Type getBossForLevel(int level) {
-        return (level >= 2) ? Boss.Type.VOID_DRAGON : null;
+        return (level >= 3) ? Boss.Type.VOID_DRAGON : null;
     }
 
     @Override public String getVictoryMessage() {
         return "★ CHIẾN THẮNG MÀN 3! BÁ CHỦ NÚI LỬA! ★";
+    }
+
+    @Override public void resetEcosystem() {
+        ecosystem.reset();
+    }
+
+    @Override public int updateEcosystem(double dt, PlayerSnake player, ChunkManager world,
+                                         List<PoisonBolt> projectiles, MeteorManager meteorManager,
+                                         Camera camera, ParticleSystem particles, FloatingTextManager texts) {
+        return ecosystem.update(dt, player, world, projectiles, meteorManager, camera, particles, texts);
+    }
+
+    @Override public void renderEcosystem(Graphics2D g, Camera camera, PlayerSnake player, double time) {
+        VolcanoEcosystemRenderer.render(g, camera, ecosystem, player, time);
+    }
+
+    @Override public void onPlayerRattleTail(PlayerSnake player, double originX, double originY, double radius,
+                                             ParticleSystem particles, FloatingTextManager texts) {
+        ecosystem.onRattleTail(player, originX, originY, radius, particles, texts);
+    }
+
+    @Override public boolean blocksHostileProjectile(double x, double y) {
+        return ecosystem.blocksHostileProjectile(x, y);
     }
 }

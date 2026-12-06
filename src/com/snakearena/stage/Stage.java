@@ -1,11 +1,20 @@
 package com.snakearena.stage;
 
+import com.snakearena.core.Camera;
 import com.snakearena.entity.Boss;
 import com.snakearena.render.atmosphere.AtmosphereEffect;
 import com.snakearena.render.atmosphere.NoAtmosphere;
 import com.snakearena.entity.Crocodile;
+import com.snakearena.entity.PlayerSnake;
+import com.snakearena.entity.PoisonBolt;
 import com.snakearena.entity.Prey;
+import com.snakearena.render.FloatingTextManager;
+import com.snakearena.render.ParticleSystem;
+import com.snakearena.world.ChunkManager;
+import com.snakearena.world.MeteorManager;
 import java.awt.Color;
+import java.awt.Graphics2D;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -73,6 +82,11 @@ public abstract class Stage {
 
     /** true nếu màn có bụi rậm lớn che tầm nhìn (COVER_BUSH). */
     public boolean hasCoverBushes() {
+        return false;
+    }
+
+    /** true nếu màn có ốc đảo tinh thể / bụi rêu hồi máu ẩn nấp đặc trưng Núi Lửa (VOLCANO_SHELTER). */
+    public boolean hasVolcanoShelters() {
         return false;
     }
 
@@ -228,6 +242,28 @@ public abstract class Stage {
         }
         return true;
     }
+    /** Hook sinh thái đặc trưng theo màn chơi (Sứa/Cá nóc/Rùa ở Map 2; Sâu/Cua/Bọ ở Map 3). */
+    public void resetEcosystem() {}
+
+    public int updateEcosystem(double dt, PlayerSnake player, ChunkManager world,
+                               List<PoisonBolt> projectiles, MeteorManager meteorManager,
+                               Camera camera, ParticleSystem particles, FloatingTextManager texts) {
+        return 0;
+    }
+
+    public void renderEcosystem(Graphics2D g, Camera camera, PlayerSnake player, double time) {}
+
+    public void onPlayerRattleTail(PlayerSnake player, double originX, double originY, double radius,
+                                   ParticleSystem particles, FloatingTextManager texts) {}
+
+    public double getAerialDamageMultiplier(PlayerSnake player) {
+        return 1.0;
+    }
+
+    public boolean blocksHostileProjectile(double x, double y) {
+        return false;
+    }
+
     /** Đường dẫn nhạc nền của map. */
     public String getBackgroundMusicPath() {
         return null;

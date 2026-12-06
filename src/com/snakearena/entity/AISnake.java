@@ -16,6 +16,13 @@ public class AISnake extends Snake {
         FORAGER
     }
 
+    public enum SharkState {
+        PATROL,
+        STALK,
+        LUNGE,
+        COOLDOWN
+    }
+
     private final Role role;
     private boolean isHuntingPlayer = false;
     private double targetLockTimer = 0.0;
@@ -23,9 +30,26 @@ public class AISnake extends Snake {
     private double avoidTimer = 0.0;
     private double avoidAngle = 0.0;
     private int steerDir = (Math.random() < 0.5) ? 1 : -1;
+    private double chaseStamina = 2.5;
+    private double chaseCooldown = 0.0;
+    private double bodyHitCooldown = 0.0;
+
+    // Trạng thái AI & hoạt họa riêng cho Cá Mập (Map 2 - OceanStage)
+    private SharkState sharkState = SharkState.PATROL;
+    private double sharkStateTimer = 0.0;
+    private double sharkLungeCooldown = 0.0;
+    private double sharkWindupAngle = 0.0;
+    private double swimPhase = Math.random() * Math.PI * 2.0;
 
     public AISnake(double x, double y) {
+        this(x, y, 1);
+    }
+
+    public AISnake(double x, double y, int playerLevel) {
         this(x, y, (Math.random() < 0.60) ? Role.HUNTER : Role.FORAGER);
+        int scaledMax = Config.SnakeConfig.AI_SNAKE_MAX_HP + 25 * Math.max(0, playerLevel - 1);
+        this.maxHealth = scaledMax;
+        this.health = scaledMax;
     }
 
     public AISnake(double x, double y, Role role) {
@@ -35,10 +59,23 @@ public class AISnake extends Snake {
     }
 
     public void updateAI(double dt, ChunkManager world, List<Prey> preys, PlayerSnake player, ParticleSystem particles) {
+        if (world != null && world.getStage() != null && world.getStage().isWaterWorld()) {
+            updateSharkAI(dt, world, preys, player, particles);
+            return;
+        }
         targetLockTimer -= dt;
+        if (bodyHitCooldown > 0) bodyHitCooldown -= dt;
+        if (chaseCooldown > 0) {
+            chaseCooldown -= dt;
+            if (chaseCooldown <= 0) {
+                chaseStamina = 2.5;
+            }
+        } else if (!isHuntingPlayer && chaseStamina < 2.5) {
+            chaseStamina = Math.min(2.5, chaseStamina + dt * (2.5 / 4.0));
+        }
 
-        // CƠ CHẾ SĂN NGƯỜI CHƠI (PREDATOR HUNTING PLAYER)
-        if (role == Role.HUNTER && player != null && player.isAlive()) {
+        // CƠ CHẾ SĂN NGƯỜI CHƠI (PREDATOR HUNTING PLAYER) có giới hạn thể lực (2.5s đuổi, hồi 4s)
+        if (role == Role.HUNTER && player != null && player.isAlive() && chaseCooldown <= 0) {
             double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
 
             // NẾU NGƯỜI CHƠI ẨN NẤP TRONG BỤI RẬM -> KHÔNG THỂ KHÓA TỪ XA NẾU CHƯA TIẾN VÀO SÁT BỤI!
@@ -46,11 +83,33 @@ public class AISnake extends Snake {
                     ? Config.Terrain.BUSH_CLOSE_DETECT_RADIUS
                     : Config.Ecosystem.AI_HUNTER_AGGRO_RADIUS;
 
-            if (distToPlayer <= detectRadius) {
-                // Người chơi lộ diện hoặc Rắn AI đã tiến sát bụi rậm -> Truy đuổi!
+            if (distToPlayer <= detectRadius && chaseStamina > 0) {
                 isHuntingPlayer = true;
-                targetAngle = Math.atan2(player.getY() - y, player.getX() - x);
-                speed = Config.Ecosystem.AI_HUNTER_SPEED;
+                chaseStamina -= dt;
+                if (chaseStamina <= 0) {
+                    chaseStamina = 0;
+                    chaseCooldown = 4.0;
+                    isHuntingPlayer = false;
+                } else {
+                    double directAngle = Math.atan2(player.getY() - y, player.getX() - x);
+                    // Đánh vòng (flank) thay vì lao thẳng vào thân/đuôi người chơi
+                    if (distToPlayer > 70.0) {
+                        targetAngle = directAngle + steerDir * 0.35;
+                    } else {
+                        targetAngle = directAngle;
+                    }
+                    // Né thân người chơi nếu sắp đâm vào segment (i >= 2)
+                    List<SnakeSegment> pSegs = player.getSegments();
+                    for (int i = 2; i < pSegs.size(); i++) {
+                        SnakeSegment seg = pSegs.get(i);
+                        double dSeg = Math.hypot(seg.x - (x + Math.cos(angle) * 28.0), seg.y - (y + Math.sin(angle) * 28.0));
+                        if (dSeg < 34.0) {
+                            targetAngle = Math.atan2(y - seg.y, x - seg.x) + steerDir * 0.45;
+                            break;
+                        }
+                    }
+                    speed = Config.Ecosystem.AI_HUNTER_SPEED;
+                }
             } else {
                 isHuntingPlayer = false;
             }
@@ -148,6 +207,172 @@ public class AISnake extends Snake {
         super.update(dt, world, particles);
     }
 
+    /**
+     * AI 4 trạng thái cho Cá Mập Map 2 (PATROL -> STALK -> LUNGE -> COOLDOWN),
+     * kết hợp lái mượt (turnRate giới hạn), xuôi dòng hải lưu và né đảo cát / rạn san hô sớm.
+     */
+    private void updateSharkAI(double dt, ChunkManager world, List<Prey> preys, PlayerSnake player, ParticleSystem particles) {
+        if (bodyHitCooldown > 0) bodyHitCooldown -= dt;
+        if (sharkLungeCooldown > 0) sharkLungeCooldown = Math.max(0.0, sharkLungeCooldown - dt);
+        targetLockTimer -= dt;
+
+        double targetSpeed = Config.SnakeConfig.BASE_SPEED * 0.85;
+        double turnRate = 3.2; // rad/s
+        double desiredAngle = targetAngle;
+
+        // Xác định mục tiêu tiềm năng (ưu tiên người chơi nếu không ẩn nấp, hoặc con mồi gần)
+        boolean hasPlayerTarget = (role == Role.HUNTER && player != null && player.isAlive());
+        double distToPlayer = hasPlayerTarget ? Math.hypot(player.getX() - x, player.getY() - y) : Double.MAX_VALUE;
+        double detectRadius = (player != null && player.isHidden())
+                ? Config.Terrain.BUSH_CLOSE_DETECT_RADIUS
+                : Config.Ecosystem.AI_HUNTER_AGGRO_RADIUS;
+        boolean playerDetected = hasPlayerTarget && distToPlayer <= detectRadius;
+
+        switch (sharkState) {
+            case PATROL -> {
+                isHuntingPlayer = false;
+                turnRate = 2.6;
+                targetSpeed = Config.SnakeConfig.BASE_SPEED * 0.86;
+
+                // Bơi lượn hình cung mềm mại & ưu tiên xuôi theo dòng hải lưu
+                com.snakearena.world.CurrentZone cz = world.getCurrentZoneAt(x, y);
+                if (cz != null && !cz.isWhirlpool()) {
+                    double flowAng = Math.atan2(cz.getDy(), cz.getDx());
+                    desiredAngle = flowAng + Math.sin(slitherTime * 0.85) * 0.35;
+                } else {
+                    desiredAngle = angle + Math.sin(slitherTime * 0.9 + steerDir) * 0.55 * dt * 2.5;
+                }
+
+                if (playerDetected) {
+                    sharkState = SharkState.STALK;
+                    sharkStateTimer = 0.0;
+                }
+            }
+            case STALK -> {
+                if (!playerDetected) {
+                    sharkState = SharkState.PATROL;
+                    sharkStateTimer = 0.0;
+                    isHuntingPlayer = false;
+                    break;
+                }
+                isHuntingPlayer = true;
+                turnRate = 4.2;
+                targetSpeed = Config.Ecosystem.AI_HUNTER_SPEED * 1.08;
+
+                double directAng = Math.atan2(player.getY() - y, player.getX() - x);
+                // Tiếp cận từ góc chéo thay vì lao thẳng đơn điệu
+                desiredAngle = (distToPlayer > 140.0) ? (directAng + steerDir * 0.38) : directAng;
+
+                // Né thân người chơi nếu sắp đâm vào đốt thân (i >= 2)
+                List<SnakeSegment> pSegs = player.getSegments();
+                for (int i = 2; i < pSegs.size(); i++) {
+                    SnakeSegment seg = pSegs.get(i);
+                    double dSeg = Math.hypot(seg.x - (x + Math.cos(angle) * 32.0), seg.y - (y + Math.sin(angle) * 32.0));
+                    if (dSeg < 38.0) {
+                        desiredAngle = Math.atan2(y - seg.y, x - seg.x) + steerDir * 0.50;
+                        break;
+                    }
+                }
+
+                // Vào tầm gần & hết hồi chiêu -> chuyển sang LUNGE (0.35s lấy đà + phóng vọt)
+                if (distToPlayer <= 145.0 && sharkLungeCooldown <= 0.0) {
+                    sharkState = SharkState.LUNGE;
+                    sharkStateTimer = 0.0;
+                    sharkWindupAngle = directAng;
+                }
+            }
+            case LUNGE -> {
+                isHuntingPlayer = true;
+                sharkStateTimer += dt;
+                if (sharkStateTimer < 0.35) {
+                    // Pha lấy đà (0.35s): khựng nhẹ và khóa hướng mũi về phía mục tiêu
+                    targetSpeed = Config.SnakeConfig.BASE_SPEED * 0.28;
+                    turnRate = 5.5;
+                    if (player != null && player.isAlive() && !player.isHidden()) {
+                        sharkWindupAngle = Math.atan2(player.getY() - y, player.getX() - x);
+                    }
+                    desiredAngle = sharkWindupAngle;
+                } else if (sharkStateTimer < 0.78) {
+                    // Pha phóng vọt (dash ~0.43s) kèm bọt nước tung tóe
+                    targetSpeed = Config.Ecosystem.AI_HUNTER_SPEED * 1.58;
+                    turnRate = 1.6;
+                    desiredAngle = sharkWindupAngle;
+                    if (particles != null && Math.random() < 0.65) {
+                        particles.spawnWaterBubble(x - Math.cos(angle) * 22.0, y - Math.sin(angle) * 22.0);
+                    }
+                } else {
+                    sharkState = SharkState.COOLDOWN;
+                    sharkStateTimer = 0.0;
+                    sharkLungeCooldown = 2.6;
+                    isHuntingPlayer = false;
+                }
+            }
+            case COOLDOWN -> {
+                isHuntingPlayer = false;
+                sharkStateTimer += dt;
+                turnRate = 2.8;
+                targetSpeed = Config.SnakeConfig.BASE_SPEED * 0.65;
+                desiredAngle = angle + steerDir * 0.45 * dt * 2.0;
+                if (sharkStateTimer >= 0.90) {
+                    sharkState = playerDetected ? SharkState.STALK : SharkState.PATROL;
+                    sharkStateTimer = 0.0;
+                }
+            }
+        }
+
+        // Né đảo cát (vùng cạn) & rạn san hô sớm bằng tia dò phía trước mũi
+        if (avoidTimer > 0.0) {
+            avoidTimer -= dt;
+            desiredAngle = avoidAngle;
+        } else {
+            double lookNear = 52.0;
+            double lookFar = 92.0;
+            boolean dangerAhead = isSharkObstacle(world, x + Math.cos(angle) * lookNear, y + Math.sin(angle) * lookNear)
+                    || isSharkObstacle(world, x + Math.cos(angle) * lookFar, y + Math.sin(angle) * lookFar);
+            if (dangerAhead) {
+                double[] steerOffsets = {
+                    steerDir * 0.70, -steerDir * 0.70,
+                    steerDir * 1.35, -steerDir * 1.35,
+                    steerDir * 2.05, -steerDir * 2.05,
+                    Math.PI
+                };
+                for (double off : steerOffsets) {
+                    double cand = angle + off;
+                    if (!isSharkObstacle(world, x + Math.cos(cand) * lookNear, y + Math.sin(cand) * lookNear)
+                            && !isSharkObstacle(world, x + Math.cos(cand) * lookFar, y + Math.sin(cand) * lookFar)) {
+                        avoidAngle = cand;
+                        desiredAngle = cand;
+                        avoidTimer = 0.36;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Gia tốc & lái góc mượt (Smooth Steering)
+        speed += (targetSpeed - speed) * Math.min(1.0, dt * 6.5);
+        double diff = desiredAngle - angle;
+        while (diff < -Math.PI) diff += Math.PI * 2.0;
+        while (diff > Math.PI) diff -= Math.PI * 2.0;
+        double maxStep = turnRate * dt;
+        targetAngle = angle + Math.signum(diff) * Math.min(Math.abs(diff), maxStep);
+
+        // Đồng bộ pha quẫy đuôi theo tốc độ bơi thực tế
+        swimPhase += dt * (4.5 + (speed / Math.max(1.0, Config.SnakeConfig.BASE_SPEED)) * 5.5);
+
+        super.update(dt, world, particles);
+    }
+
+    private static boolean isSharkObstacle(ChunkManager world, double wx, double wy) {
+        return !world.isInWater(wx, wy) || world.checkCollision(wx, wy, 16.0).collided;
+    }
+
     public Role getRole() { return role; }
     public boolean isHuntingPlayer() { return isHuntingPlayer; }
+    public boolean canTakeBodyHit() { return bodyHitCooldown <= 0; }
+    public void triggerBodyHitCooldown() { bodyHitCooldown = 0.5; }
+    public SharkState getSharkState() { return sharkState; }
+    public boolean isSharkLungeWindup() { return sharkState == SharkState.LUNGE && sharkStateTimer < 0.35; }
+    public boolean isSharkLungeDashing() { return sharkState == SharkState.LUNGE && sharkStateTimer >= 0.35; }
+    public double getSwimPhase() { return swimPhase; }
 }

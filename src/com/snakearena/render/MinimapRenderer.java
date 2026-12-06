@@ -490,15 +490,25 @@ public final class MinimapRenderer {
                 List<WorldProp> props = chunk.getProps();
                 for (int pi = 0; pi < props.size(); pi++) {
                     WorldProp p = props.get(pi);
-                    if (p.getType() != WorldProp.Type.VOLCANIC_ROCK) continue;
+                    if (p.getType() != WorldProp.Type.VOLCANIC_ROCK && p.getType() != WorldProp.Type.VOLCANO_SHELTER) continue;
                     int bx = (int) Math.floor((p.getX() - originX) * invWpp);
                     int by = (int) Math.floor((p.getY() - originY) * invWpp);
                     if (bx >= 1 && bx < TERRAIN_BUF_SIZE - 1 && by >= 1 && by < TERRAIN_BUF_SIZE - 1) {
                         int idx = by * TERRAIN_BUF_SIZE + bx;
                         if (terrainMask[idx] != 2) {
-                            terrainPixels[idx] = COL_M3_ROCK_LIGHT;
-                            terrainPixels[idx + 1] = COL_M3_ROCK_EDGE;
-                            terrainPixels[idx + TERRAIN_BUF_SIZE] = COL_M3_ROCK_EDGE;
+                            if (p.getType() == WorldProp.Type.VOLCANO_SHELTER) {
+                                int colCore = 0xFF2DD4BF;
+                                int colEdge = 0xFF115E59;
+                                terrainPixels[idx] = colCore;
+                                terrainPixels[idx - 1] = colEdge;
+                                terrainPixels[idx + 1] = colEdge;
+                                terrainPixels[idx - TERRAIN_BUF_SIZE] = colEdge;
+                                terrainPixels[idx + TERRAIN_BUF_SIZE] = colEdge;
+                            } else {
+                                terrainPixels[idx] = COL_M3_ROCK_LIGHT;
+                                terrainPixels[idx + 1] = COL_M3_ROCK_EDGE;
+                                terrainPixels[idx + TERRAIN_BUF_SIZE] = COL_M3_ROCK_EDGE;
+                            }
                         }
                     }
                 }

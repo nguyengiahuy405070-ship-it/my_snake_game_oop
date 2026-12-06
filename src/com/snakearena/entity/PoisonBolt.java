@@ -30,18 +30,24 @@ public class PoisonBolt {
     private final boolean hostileToPlayer;
     private final int damage;
     private final int dotDamage;
+    private final double slowDuration;
 
     public PoisonBolt(double x, double y, double angle, double speed) {
-        this(x, y, angle, speed, false, 0, 0, 1.05);
+        this(x, y, angle, speed, false, 0, 0, 1.05, 0.0);
     }
 
     public PoisonBolt(double x, double y, double angle, double speed,
                       boolean hostileToPlayer, int damage, int dotDamage) {
-        this(x, y, angle, speed, hostileToPlayer, damage, dotDamage, 1.25);
+        this(x, y, angle, speed, hostileToPlayer, damage, dotDamage, 1.25, 0.0);
     }
 
     public PoisonBolt(double x, double y, double angle, double speed,
                       boolean hostileToPlayer, int damage, int dotDamage, double lifetime) {
+        this(x, y, angle, speed, hostileToPlayer, damage, dotDamage, lifetime, 0.0);
+    }
+
+    public PoisonBolt(double x, double y, double angle, double speed,
+                      boolean hostileToPlayer, int damage, int dotDamage, double lifetime, double slowDuration) {
         this.x = x;
         this.y = y;
         this.vx = Math.cos(angle) * speed;
@@ -50,6 +56,7 @@ public class PoisonBolt {
         this.damage = damage;
         this.dotDamage = dotDamage;
         this.lifetime = lifetime;
+        this.slowDuration = slowDuration;
     }
 
     public void update(double dt, ParticleSystem particles) {
@@ -104,4 +111,5 @@ public class PoisonBolt {
     public boolean isHostileToPlayer() { return hostileToPlayer; }
     public int getDamage() { return damage; }
     public int getDotDamage() { return dotDamage; }
+    public double getSlowDuration() { return slowDuration; }
 }

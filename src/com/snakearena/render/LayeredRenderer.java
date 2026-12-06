@@ -20,7 +20,9 @@ import java.io.InputStream;
 import javax.imageio.ImageIO;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import com.snakearena.stage.Stage;
 import com.snakearena.render.atmosphere.AtmosphereLayer;
 import com.snakearena.stage.StageRegistry;
@@ -1062,6 +1064,7 @@ public class LayeredRenderer {
         // LỚP 4: ENTITIES & PROPS (Sắp xếp theo trục Y của chân/đáy sprite - Y-SORT)
         // ==========================================
         renderYSorted(g2d, camera, activeChunks, player, aiSnakes, bosses, preys, crocodiles, stageId);
+        stage.renderEcosystem(g2d, camera, player, ambientTimer);
         bearWindupTelegraphDrawn = false;
         snakeWindupTelegraphDrawn = false;
 
@@ -1071,6 +1074,9 @@ public class LayeredRenderer {
         if (stage.hasCoverBushes()) {
             initPropSprites();
             TerrainPropRenderer.renderCoverBushesTopLayer(g2d, camera, activeChunks, player, ambientTimer, cachedBushVariants[0]);
+        }
+        if (stage.hasVolcanoShelters()) {
+            TerrainPropRenderer.renderVolcanoSheltersTopLayer(g2d, camera, activeChunks, player, ambientTimer);
         }
 
         // ==========================================
@@ -1329,6 +1335,15 @@ public class LayeredRenderer {
                 int bsw = Math.round(bossFootW * SHADOW_WIDTH_RATIO);
                 int bsh = Math.max(6, Math.round(bsw * SHADOW_HEIGHT_RATIO));
                 drawCachedShadow(g, pos.x, pos.y + 6, bsw, bsh, isWater);
+            } else if (b.getType() == Boss.Type.VOID_DRAGON || b.getType() == Boss.Type.GIANT_PYTHON) {
+                if (!camera.isVisible(b.getX(), b.getY(), 360)) continue;
+                if (b.getType() == Boss.Type.GIANT_PYTHON) {
+                    Point2D.Double sPos = camera.worldToScreen(b.getX() + offX, b.getY() + offY + 14.0);
+                    drawCachedShadow(g, sPos.x, sPos.y, 108, 36, isWater);
+                }
+                if (b.getSnakeState() == Boss.SnakeBossState.ROAR_WINDUP && b.getStunTimer() <= 0.0) {
+                    drawSnakeBossTelegraph(g, camera, b);
+                }
             } else {
                 if (!camera.isVisible(b.getX(), b.getY(), 360)) continue;
                 int bossSegFootW = Math.round(BOSS_BODY_WIDTH);
@@ -1406,7 +1421,7 @@ public class LayeredRenderer {
         // 1. Thêm Props (Cây, Bụi, Đá, Hang, Bẫy, Tường) sắp xếp theo y của chân (điểm tiếp đất của sprite)
         for (Chunk c : chunks) {
             for (WorldProp p : c.getProps()) {
-                if (p.getType() == WorldProp.Type.COVER_BUSH) continue;
+                if (p.getType() == WorldProp.Type.COVER_BUSH || p.getType() == WorldProp.Type.VOLCANO_SHELTER) continue;
                 if (!camera.isVisible(p.getX(), p.getY(), 64)) continue;
                 double footY;
                 if (p.getType() == WorldProp.Type.TREE) {
@@ -1516,6 +1531,8 @@ public class LayeredRenderer {
                     AISnake ai = (AISnake) item.ref;
                     if (stageId == 2) {
                         drawShark(g, camera, ai);
+                    } else if (stageId == 3) {
+                        CreatureEffectsRenderer.drawVolcanoAISnake(g, camera, ai);
                     } else {
                         drawSnake(g, camera, ai);
                     }
@@ -2804,89 +2821,8 @@ public class LayeredRenderer {
 
 
     private void drawShark(Graphics2D g, Camera camera, AISnake shark) {
+        OceanEcosystemRenderer.drawShark(g, camera, shark);
         Point2D.Double pos = camera.worldToScreen(shark.getX(), shark.getY());
-        AffineTransform old = g.getTransform();
-        g.translate(pos.x, pos.y);
-        g.rotate(shark.getAngle());
-
-        double swimWave = Math.sin(shark.getSlitherTime() * 8.0);
-        double tailWag = swimWave * 7.0;
-
-        // 1. Vệt rẽ sóng nước màu trắng xanh (White Wake Foam)
-        g.setColor(new Color(224, 242, 254, 120));
-        g.drawArc(-52, (int) (-14 + tailWag * 0.6), 38, 28, 130, 100);
-        g.drawArc(-62, (int) (-18 + tailWag), 48, 36, 130, 100);
-
-        // 2. Vây đuôi cá mập (Heterocercal Caudal Fin) vung vẩy mạnh mẽ
-        g.setColor(new Color(30, 41, 59)); // Viền đuôi
-        int[] tailX = { -36, -56, -46, -54 };
-        int[] tailY = { (int) (tailWag * 0.5), (int) (-18 + tailWag), (int) (tailWag), (int) (14 + tailWag) };
-        g.fillPolygon(tailX, tailY, 4);
-
-        g.setColor(new Color(51, 65, 85)); // Lõi vây đuôi
-        int[] tailInX = { -35, -53, -45, -51 };
-        int[] tailInY = { (int) (tailWag * 0.5), (int) (-16 + tailWag), (int) (tailWag), (int) (12 + tailWag) };
-        g.fillPolygon(tailInX, tailInY, 4);
-
-        // 3. Hai vây ngực (Pectoral Fins) dang rộng hình tam giác khí động học
-        g.setColor(new Color(51, 65, 85));
-        g.fillPolygon(new int[]{ -4, -18, 6 }, new int[]{ -12, -28, -12 }, 3);
-        g.fillPolygon(new int[]{ -4, -18, 6 }, new int[]{ 12, 28, 12 }, 3);
-        g.setColor(new Color(30, 41, 59));
-        g.drawPolygon(new int[]{ -4, -18, 6 }, new int[]{ -12, -28, -12 }, 3);
-        g.drawPolygon(new int[]{ -4, -18, 6 }, new int[]{ 12, 28, 12 }, 3);
-
-        // 4. Thân cá mập hình ngư lôi (Torpedo Predator Body)
-        g.setColor(new Color(15, 23, 42)); // Viền ngoài
-        g.fillOval(-38, -15, 78, 30);
-
-        // Lưng cá mập màu xám xanh biển sâu (Dorsal slate)
-        g.setColor(new Color(51, 65, 85));
-        g.fillOval(-36, -14, 74, 28);
-
-        // Bụng cá mập sáng màu bạc (Ventral countershading)
-        g.setColor(new Color(226, 232, 240));
-        g.fillOval(-28, -2, 58, 12);
-
-        // 5. Vây lưng cá mập (Dorsal Fin nhô lên rẽ nước)
-        g.setColor(new Color(30, 41, 59));
-        g.fillPolygon(new int[]{ -6, -16, 8 }, new int[]{ 0, -18, 0 }, 3);
-        g.setColor(new Color(71, 85, 105));
-        g.fillPolygon(new int[]{ -5, -14, 7 }, new int[]{ 0, -16, 0 }, 3);
-
-        // 6. 3 khe mang (Gill slits) bên thân
-        g.setColor(new Color(15, 23, 42));
-        for (int i = 0; i < 3; i++) {
-            g.drawLine(4 + i * 4, -8, 2 + i * 4, -2);
-            g.drawLine(4 + i * 4, 8, 2 + i * 4, 2);
-        }
-
-        // 7. Hàm răng sắc nhọn & Mõm nhọn
-        g.setColor(Color.WHITE);
-        for (int i = 0; i < 4; i++) {
-            g.drawLine(24 + i * 3, -4, 26 + i * 3, -1);
-            g.drawLine(24 + i * 3, 4, 26 + i * 3, 1);
-        }
-
-        // 8. Đôi mắt săn mồi hung hãn
-        g.setColor(new Color(15, 23, 42));
-        g.fillOval(18, -10, 6, 5);
-        g.fillOval(18, 5, 6, 5);
-        g.setColor(new Color(239, 68, 68)); // Mắt đỏ săn mồi
-        g.fillOval(19, -9, 4, 3);
-        g.fillOval(19, 6, 4, 3);
-        g.setColor(Color.BLACK);
-        g.fillRect(20, -9, 2, 3);
-        g.fillRect(20, 6, 2, 3);
-
-        // Phủ lớp depth tint mỏng theo độ sâu đại dương
-        Composite oldSharkComp = g.getComposite();
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, TINT_ALPHA_CREATURE));
-        g.setColor(COLOR_UNDERWATER_TINT);
-        g.fillOval(-42, -18, 86, 36);
-        g.setComposite(oldSharkComp);
-
-        g.setTransform(old);
 
         // Thanh máu nhỏ & Tên cá mập trên đầu
         int barW = 46;
@@ -6495,7 +6431,7 @@ public class LayeredRenderer {
             drawOctopusBoss(g, camera, boss);
 
         } else if (boss.getType() == Boss.Type.GIANT_PYTHON) {
-            // BOSS TRĂN KHỔNG LỒ (THÁI CỔ CỰ TRĂN)
+            // BOSS TRĂN KHỔNG LỒ (THÁI CỔ CỰ TRĂN - Sprite nguyên con, không vẽ chuỗi đốt cũ)
             if (!snakeWindupTelegraphDrawn && boss.getSnakeState() == Boss.SnakeBossState.ROAR_WINDUP && boss.getStunTimer() <= 0.0) {
                 drawSnakeBossTelegraph(g, camera, boss);
             }
@@ -6503,109 +6439,9 @@ public class LayeredRenderer {
             List<SnakeSegment> segments = boss.getSegments();
             boolean enraged = boss.getHealth() <= boss.getMaxHealth() * 0.5;
             Boss.SnakeBossState sState = boss.getSnakeState();
-
-            int segCount = segments.size();
-            int totalPts = 0;
             Stroke oldStroke = g.getStroke();
-            if (segCount >= 2) {
-                for (int i = 0; i < segCount; i++) {
-                    SnakeSegment seg = segments.get(i);
-                    Point2D.Double screen = camera.worldToScreen(seg.x, seg.y);
-                    snakeCtrlX[i] = screen.x;
-                    snakeCtrlY[i] = screen.y;
-                }
 
-                int stepsPerSeg = 4;
-                int m = 0;
-                for (int i = 0; i < segCount - 1; i++) {
-                    double p0x = (i > 0) ? snakeCtrlX[i - 1] : snakeCtrlX[0];
-                    double p0y = (i > 0) ? snakeCtrlY[i - 1] : snakeCtrlY[0];
-                    double p1x = snakeCtrlX[i];
-                    double p1y = snakeCtrlY[i];
-                    double p2x = snakeCtrlX[i + 1];
-                    double p2y = snakeCtrlY[i + 1];
-                    double p3x = (i + 2 < segCount) ? snakeCtrlX[i + 2] : snakeCtrlX[segCount - 1];
-                    double p3y = (i + 2 < segCount) ? snakeCtrlY[i + 2] : snakeCtrlY[segCount - 1];
-
-                    for (int k = 0; k < stepsPerSeg; k++) {
-                        double u = (double) k / stepsPerSeg;
-                        double u2 = u * u;
-                        double u3 = u2 * u;
-
-                        double x = 0.5 * (2.0 * p1x + (-p0x + p2x) * u + (2.0 * p0x - 5.0 * p1x + 4.0 * p2x - p3x) * u2 + (-p0x + 3.0 * p1x - 3.0 * p2x + p3x) * u3);
-                        double y = 0.5 * (2.0 * p1y + (-p0y + p2y) * u + (2.0 * p0y - 5.0 * p1y + 4.0 * p2y - p3y) * u2 + (-p0y + 3.0 * p1y - 3.0 * p2y + p3y) * u3);
-
-                        if (m < MAX_SNAKE_SPLINE_PTS) {
-                            snakeSplineX[m] = Math.round(x);
-                            snakeSplineY[m] = Math.round(y);
-                            m++;
-                        }
-                    }
-                }
-                if (m < MAX_SNAKE_SPLINE_PTS) {
-                    snakeSplineX[m] = Math.round(snakeCtrlX[segCount - 1]);
-                    snakeSplineY[m] = Math.round(snakeCtrlY[segCount - 1]);
-                    m++;
-                }
-                totalPts = m;
-
-                snakeBodyPath.reset();
-                snakeHighlightPath.reset();
-                snakeBodyPath.moveTo(snakeSplineX[0], snakeSplineY[0]);
-                snakeHighlightPath.moveTo(snakeSplineX[0] - 2.0, snakeSplineY[0] - 2.0);
-                for (int j = 1; j < totalPts; j++) {
-                    snakeBodyPath.lineTo(snakeSplineX[j], snakeSplineY[j]);
-                    snakeHighlightPath.lineTo(snakeSplineX[j] - 2.0, snakeSplineY[j] - 2.0);
-                }
-
-                // Dư ảnh lướt đâm khi đang COIL_DASH
-                if (sState == Boss.SnakeBossState.COIL_DASH && boss.getStunTimer() <= 0.0) {
-                    double gx1 = -boss.getLungeDirX() * 18.0;
-                    double gy1 = -boss.getLungeDirY() * 18.0;
-                    double gx2 = -boss.getLungeDirX() * 36.0;
-                    double gy2 = -boss.getLungeDirY() * 36.0;
-                    g.setStroke(STROKE_BOSS_BODY);
-                    g.setColor(COLOR_PYTHON_DASH_GHOST);
-                    g.setComposite(COMPOSITE_SNAKE_AFTERIMAGE_2);
-                    g.translate(gx2, gy2);
-                    g.draw(snakeBodyPath);
-                    g.translate(-gx2 + gx1, -gy2 + gy1);
-                    g.setComposite(COMPOSITE_SNAKE_AFTERIMAGE_1);
-                    g.draw(snakeBodyPath);
-                    g.translate(-gx1, -gy1);
-                    g.setComposite(oldComp);
-                }
-
-                // 1. Thân Cự Trăn 3 lớp nét tròn đồng nhất (Độ rộng đều 28.8px, Đuôi bo tròn tự nhiên)
-                g.setStroke(STROKE_BOSS_BORDER);
-                g.setColor(enraged ? new Color(69, 10, 10) : SNAKE_BOSS_PYTHON_OUTLINE);
-                g.draw(snakeBodyPath);
-
-                g.setStroke(STROKE_BOSS_BODY);
-                g.setColor(enraged ? new Color(127, 29, 29) : SNAKE_BOSS_PYTHON_BODY);
-                g.draw(snakeBodyPath);
-
-                g.setStroke(STROKE_BOSS_HIGHLIGHT);
-                g.setColor(SNAKE_BOSS_PYTHON_HIGHLIGHT);
-                g.draw(snakeHighlightPath);
-
-                g.setStroke(oldStroke);
-
-                // 2. Hoa văn vảy rồng hoàng kim lặp đều đặn kích thước đồng nhất suốt thân
-                Color patternCol = enraged ? new Color(239, 68, 68) : SNAKE_BOSS_PYTHON_PATTERN;
-                for (int j = 4; j < totalPts - 3; j += 4) {
-                    int px = (int) snakeSplineX[j];
-                    int py = (int) snakeSplineY[j];
-                    g.setColor(patternCol);
-                    g.fillRect(px - 3, py - 3, 6, 6);
-                    g.setColor(Color.WHITE);
-                    g.fillRect(px - 1, py - 1, 2, 2);
-                }
-            }
-
-            drawSnakeBossSegmentAndSkillDetails(g, camera, boss, segCount, totalPts, false, oldComp, oldStroke);
-
-            // 3. Đầu cự trăn / Sprite Boss Rắn thứ hai từ Sprite Sheet (image_13.png)
+            // Sprite Boss Rắn nguyên con từ SnakeBossAnimations
             double hWorldX = !segments.isEmpty() ? segments.get(0).x : boss.getX();
             double hWorldY = !segments.isEmpty() ? segments.get(0).y : boss.getY();
             double hAng = !segments.isEmpty() ? segments.get(0).angle : boss.getAngle();
@@ -6613,7 +6449,7 @@ public class LayeredRenderer {
             double breathY = (boss.isRecovering() && boss.getStunTimer() <= 0.0) ? Math.sin(boss.getAnimTimer() * 4.5) * 1.4 : 0.0;
 
             if (boss.isRecovering() && boss.getStunTimer() <= 0.0) {
-                drawBossRecoveryAura(g, hScreen.x, hScreen.y + breathY, boss, 36.0);
+                drawBossRecoveryAura(g, hScreen.x, hScreen.y + breathY, boss, 40.0);
             }
 
             BufferedImage snakeSprite = SnakeBossAnimations.getCurrentFrame(boss);
@@ -6700,6 +6536,9 @@ public class LayeredRenderer {
             if (boss.isRecovering() && boss.getStunTimer() <= 0.0) {
                 drawBossRecoveryAura(g, pos.x, pos.y, boss, 58.0);
             }
+            if (boss.getStunTimer() <= 0.0) {
+                CreatureEffectsRenderer.drawOceanBossTelegraph(g, pos.x, pos.y, boss);
+            }
             AffineTransform oldXf = g.getTransform();
             g.translate(pos.x, pos.y);
             g.rotate(boss.getAngle());
@@ -6775,203 +6614,20 @@ public class LayeredRenderer {
 
         } else {
             // ==========================================
-            // BOSS HƯ KHÔNG LONG VƯƠNG (VOID ASTRAL DRAGON - CẤP CAO NHẤT)
+            // BOSS HƯ KHÔNG LONG VƯƠNG (VOID_DRAGON - 16-bit Sprite via CreatureEffectsRenderer)
             // ==========================================
             if (!snakeWindupTelegraphDrawn && boss.getSnakeState() == Boss.SnakeBossState.ROAR_WINDUP && boss.getStunTimer() <= 0.0) {
                 drawSnakeBossTelegraph(g, camera, boss);
             }
-
-            List<SnakeSegment> segments = boss.getSegments();
-            boolean enraged = boss.getHealth() <= boss.getMaxHealth() * 0.5;
-            Boss.SnakeBossState sState = boss.getSnakeState();
-
-            int segCount = segments.size();
-            int totalPts = 0;
-            Stroke oldStroke = g.getStroke();
-            if (segCount >= 2) {
-                for (int i = 0; i < segCount; i++) {
-                    SnakeSegment seg = segments.get(i);
-                    Point2D.Double screen = camera.worldToScreen(seg.x, seg.y);
-                    snakeCtrlX[i] = screen.x;
-                    snakeCtrlY[i] = screen.y;
-                }
-
-                int stepsPerSeg = 4;
-                int m = 0;
-                for (int i = 0; i < segCount - 1; i++) {
-                    double p0x = (i > 0) ? snakeCtrlX[i - 1] : snakeCtrlX[0];
-                    double p0y = (i > 0) ? snakeCtrlY[i - 1] : snakeCtrlY[0];
-                    double p1x = snakeCtrlX[i];
-                    double p1y = snakeCtrlY[i];
-                    double p2x = snakeCtrlX[i + 1];
-                    double p2y = snakeCtrlY[i + 1];
-                    double p3x = (i + 2 < segCount) ? snakeCtrlX[i + 2] : snakeCtrlX[segCount - 1];
-                    double p3y = (i + 2 < segCount) ? snakeCtrlY[i + 2] : snakeCtrlY[segCount - 1];
-
-                    for (int k = 0; k < stepsPerSeg; k++) {
-                        double u = (double) k / stepsPerSeg;
-                        double u2 = u * u;
-                        double u3 = u2 * u;
-
-                        double x = 0.5 * (2.0 * p1x + (-p0x + p2x) * u + (2.0 * p0x - 5.0 * p1x + 4.0 * p2x - p3x) * u2 + (-p0x + 3.0 * p1x - 3.0 * p2x + p3x) * u3);
-                        double y = 0.5 * (2.0 * p1y + (-p0y + p2y) * u + (2.0 * p0y - 5.0 * p1y + 4.0 * p2y - p3y) * u2 + (-p0y + 3.0 * p1y - 3.0 * p2y + p3y) * u3);
-
-                        if (m < MAX_SNAKE_SPLINE_PTS) {
-                            snakeSplineX[m] = Math.round(x);
-                            snakeSplineY[m] = Math.round(y);
-                            m++;
-                        }
-                    }
-                }
-                if (m < MAX_SNAKE_SPLINE_PTS) {
-                    snakeSplineX[m] = Math.round(snakeCtrlX[segCount - 1]);
-                    snakeSplineY[m] = Math.round(snakeCtrlY[segCount - 1]);
-                    m++;
-                }
-                totalPts = m;
-
-                snakeBodyPath.reset();
-                snakeHighlightPath.reset();
-                snakeBodyPath.moveTo(snakeSplineX[0], snakeSplineY[0]);
-                snakeHighlightPath.moveTo(snakeSplineX[0] - 2.0, snakeSplineY[0] - 2.0);
-                for (int j = 1; j < totalPts; j++) {
-                    snakeBodyPath.lineTo(snakeSplineX[j], snakeSplineY[j]);
-                    snakeHighlightPath.lineTo(snakeSplineX[j] - 2.0, snakeSplineY[j] - 2.0);
-                }
-
-                // Hào quang tím hư không bao quanh thân
-                g.setColor(new Color(147, 51, 234, 45));
-                for (int j = 0; j < totalPts - 1; j += 4) {
-                    int rx = (int) snakeSplineX[j];
-                    int ry = (int) snakeSplineY[j];
-                    g.fillOval(rx - 18, ry - 18, 36, 36);
-                }
-
-                // Dư ảnh lướt đâm khi đang COIL_DASH
-                if (sState == Boss.SnakeBossState.COIL_DASH && boss.getStunTimer() <= 0.0) {
-                    double gx1 = -boss.getLungeDirX() * 18.0;
-                    double gy1 = -boss.getLungeDirY() * 18.0;
-                    double gx2 = -boss.getLungeDirX() * 36.0;
-                    double gy2 = -boss.getLungeDirY() * 36.0;
-                    g.setStroke(STROKE_BOSS_BODY);
-                    g.setColor(COLOR_VOID_DASH_GHOST);
-                    g.setComposite(COMPOSITE_SNAKE_AFTERIMAGE_2);
-                    g.translate(gx2, gy2);
-                    g.draw(snakeBodyPath);
-                    g.translate(-gx2 + gx1, -gy2 + gy1);
-                    g.setComposite(COMPOSITE_SNAKE_AFTERIMAGE_1);
-                    g.draw(snakeBodyPath);
-                    g.translate(-gx1, -gy1);
-                    g.setComposite(oldComp);
-                }
-
-                // 1. Thân Rồng Hư Không 3 lớp nét tròn đồng nhất (Độ rộng đều 28.8px, Đuôi bo tròn tự nhiên)
-                g.setStroke(STROKE_BOSS_BORDER);
-                g.setColor(enraged ? new Color(69, 10, 10) : SNAKE_BOSS_VOID_OUTLINE);
-                g.draw(snakeBodyPath);
-
-                g.setStroke(STROKE_BOSS_BODY);
-                g.setColor(enraged ? new Color(88, 28, 135) : SNAKE_BOSS_VOID_BODY);
-                g.draw(snakeBodyPath);
-
-                g.setStroke(STROKE_BOSS_HIGHLIGHT);
-                g.setColor(SNAKE_BOSS_VOID_HIGHLIGHT);
-                g.draw(snakeHighlightPath);
-
-                g.setStroke(oldStroke);
-
-                // 2. Vảy rồng lam tinh chói sáng lặp đều đặn kích thước đồng nhất suốt thân
-                Color patternCol = enraged ? new Color(239, 68, 68) : SNAKE_BOSS_VOID_PATTERN;
-                for (int j = 4; j < totalPts - 3; j += 4) {
-                    int px = (int) snakeSplineX[j];
-                    int py = (int) snakeSplineY[j];
-                    g.setColor(patternCol);
-                    g.fillRect(px - 3, py - 3, 6, 6);
-                    g.setColor(Color.WHITE);
-                    g.fillRect(px - 1, py - 1, 2, 2);
-                }
-            }
-
-            drawSnakeBossSegmentAndSkillDetails(g, camera, boss, segCount, totalPts, true, oldComp, oldStroke);
-
-            // 2. Đầu rồng hư không
-            double hWorldX = !segments.isEmpty() ? segments.get(0).x : boss.getX();
-            double hWorldY = !segments.isEmpty() ? segments.get(0).y : boss.getY();
-            double hAng = !segments.isEmpty() ? segments.get(0).angle : boss.getAngle();
-            Point2D.Double hScreen = camera.worldToScreen(hWorldX, hWorldY);
-            double breathY = (boss.isRecovering() && boss.getStunTimer() <= 0.0) ? Math.sin(boss.getAnimTimer() * 4.5) * 1.4 : 0.0;
-
+            Point2D.Double hScreen = camera.worldToScreen(boss.getX(), boss.getY());
             if (boss.isRecovering() && boss.getStunTimer() <= 0.0) {
-                drawBossRecoveryAura(g, hScreen.x, hScreen.y + breathY, boss, 40.0);
+                drawBossRecoveryAura(g, hScreen.x, hScreen.y, boss, 46.0);
             }
-
-            AffineTransform oldXf = g.getTransform();
-            g.translate(hScreen.x, hScreen.y + breathY);
-            g.rotate(hAng);
-
-            // Hào quang Hư Không Tối Thượng
-            g.setColor(new Color(168, 85, 247, 110 + (int) (Math.sin(boss.getAnimTimer() * 7.0) * 35)));
-            g.fillOval(-36, -28, 72, 56);
-            g.setColor(new Color(250, 204, 21, 90));
-            g.drawOval(-38, -30, 76, 60);
-
-            // Sừng rồng hư không kép uốn ngược
-            g.setColor(new Color(250, 204, 21));
-            g.fillPolygon(new int[]{-10, -32, -18}, new int[]{-14, -26, -8}, 3);
-            g.fillPolygon(new int[]{-10, -32, -18}, new int[]{14, 26, 8}, 3);
-            g.setColor(new Color(56, 189, 248));
-            g.fillRect(-32, -27, 4, 4);
-            g.fillRect(-32, 23, 4, 4);
-
-            // Thân đầu rồng
-            g.setColor(new Color(24, 9, 44));
-            g.fillOval(-26, -20, 52, 40);
-            g.setColor(new Color(59, 7, 100));
-            g.fillOval(-24, -18, 48, 36);
-
-            if (sState == Boss.SnakeBossState.ROAR_WINDUP && boss.getStunTimer() <= 0.0) {
-                g.setColor(COLOR_PYTHON_ROAR_WAVE);
-                g.fillOval(14, -11, 14, 22);
-                double waveProg = (boss.getAnimTimer() * 3.5) % 1.0;
-                int wr1 = 20 + (int) Math.round(waveProg * 30.0);
-                g.setStroke(STROKE_PLAIN_2_0);
-                g.drawArc(20 - wr1 / 2, -wr1 / 2, wr1, wr1, -60, 120);
-                g.setStroke(oldStroke);
-            } else if (sState == Boss.SnakeBossState.VENOM_SPIT && boss.getStunTimer() <= 0.0) {
-                int fr = (int) Math.round(14.0 * Math.max(0.2, 1.0 - boss.getSnakeStateProgress()) + 6.0);
-                g.setColor(COLOR_PYTHON_VENOM_FLARE);
-                g.fillOval(24 - fr / 2, -fr / 2, fr, fr);
-            }
-
-            // Mắt rồng vũ trụ xanh neon rực lửa
-            g.setColor(new Color(56, 189, 248));
-            g.fillOval(8, -13, 10, 8);
-            g.fillOval(8, 5, 10, 8);
-            g.setColor(Color.WHITE);
-            g.fillRect(12, -11, 3, 4);
-            g.fillRect(12, 7, 3, 4);
-
-            // Nanh rồng hư không
-            g.setColor(new Color(241, 245, 249));
-            g.fillRect(22, -8, 5, 4);
-            g.fillRect(22, 4, 5, 4);
-
-            // Lửa hư không bốc ra từ khóe miệng
-            if (Math.sin(boss.getAnimTimer() * 12.0) > 0.1) {
-                g.setColor(new Color(192, 132, 252));
-                g.drawLine(26, 0, 38, 0);
-                g.drawLine(38, 0, 45, -5);
-                g.drawLine(38, 0, 45, 5);
-            }
-
-            g.setTransform(oldXf);
-
-            // Hiệu ứng choáng
+            CreatureEffectsRenderer.drawVoidDragon(g, camera, boss, boss.getAnimTimer());
             if (boss.getStunTimer() > 0) {
-                drawBossStunDots(g, hScreen.x, hScreen.y - 28.0, boss.getAnimTimer(), 24.0, 6.5);
+                drawBossStunDots(g, hScreen.x, hScreen.y - 34.0, boss.getAnimTimer(), 24.0, 6.5);
             }
-
-            drawBossHeadBar(g, hScreen.x, hScreen.y - 56, boss);
+            drawBossHeadBar(g, hScreen.x, hScreen.y - 68, boss);
         }
 
         g.setComposite(oldComp);
@@ -6981,6 +6637,9 @@ public class LayeredRenderer {
         Point2D.Double pos = camera.worldToScreen(boss.getX(), boss.getY());
         if (boss.isRecovering() && boss.getStunTimer() <= 0.0) {
             drawBossRecoveryAura(g, pos.x, pos.y, boss, 56.0);
+        }
+        if (boss.getStunTimer() <= 0.0) {
+            CreatureEffectsRenderer.drawOceanBossTelegraph(g, pos.x, pos.y, boss);
         }
         AffineTransform old = g.getTransform();
         g.translate(pos.x, pos.y);
@@ -7339,89 +6998,7 @@ public class LayeredRenderer {
     }
 
     private void drawSeagull(Graphics2D g, Camera camera, Eagle seagull, double animTime) {
-        Point2D.Double screen = camera.worldToScreen(seagull.getX(), seagull.getY());
-        AffineTransform old = g.getTransform();
-        g.translate(screen.x, screen.y);
-
-        // Kích thước co giãn theo độ cao (Altitude)
-        double altScale = Math.max(0.70, Math.min(1.35, 1.35 - (seagull.getAltitude() / 400.0) * 0.55));
-        g.scale(altScale, altScale);
-
-        // Hướng bay
-        double flyAngle = Math.atan2(seagull.getGroundY() - seagull.getY(), seagull.getGroundX() - seagull.getX());
-        g.rotate(flyAngle);
-
-        double wingFlap = Math.sin(animTime * 8.0) * 8.0;
-
-        // Vệt khí động học khi bổ nhào vồ mồi
-        if (seagull.getState() == Eagle.State.SWOOP) {
-            g.setColor(COLOR_SEAGULL_SWOOP_LINE);
-            g.drawLine(-25, -12, -45, -18);
-            g.drawLine(-25, 12, -45, 18);
-        }
-
-        // 1. Đôi cánh trắng muốt viền xám tro vẫy nhịp nhàng
-        // Cánh trái
-        seagullWxL[0] = -4; seagullWxL[1] = -14; seagullWxL[2] = -30; seagullWxL[3] = -18; seagullWxL[4] = 4;
-        seagullWyL[0] = -4; seagullWyL[1] = (int) (-22 + wingFlap); seagullWyL[2] = (int) (-34 + wingFlap * 1.3); seagullWyL[3] = (int) (-16 + wingFlap * 0.8); seagullWyL[4] = -4;
-        g.setColor(COLOR_SEAGULL_WING_BACK); // Lưng cánh xám
-        g.fillPolygon(seagullWxL, seagullWyL, 5);
-
-        seagullWxLin[0] = -3; seagullWxLin[1] = -12; seagullWxLin[2] = -26; seagullWxLin[3] = -16; seagullWxLin[4] = 3;
-        seagullWyLin[0] = -3; seagullWyLin[1] = (int) (-20 + wingFlap); seagullWyLin[2] = (int) (-30 + wingFlap * 1.3); seagullWyLin[3] = (int) (-14 + wingFlap * 0.8); seagullWyLin[4] = -3;
-        g.setColor(COLOR_SEAGULL_WING_INNER); // Mặt trong cánh trắng
-        g.fillPolygon(seagullWxLin, seagullWyLin, 5);
-
-        // Chóp cánh đen đặc trưng loài hải âu
-        g.setColor(COLOR_SEAGULL_WING_TIP);
-        g.fillOval(-31, (int) (-35 + wingFlap * 1.3), 8, 8);
-        g.setColor(Color.WHITE); // Chấm trắng đầu chóp
-        g.fillRect(-29, (int) (-33 + wingFlap * 1.3), 2, 2);
-
-        // Cánh phải
-        seagullWxR[0] = -4; seagullWxR[1] = -14; seagullWxR[2] = -30; seagullWxR[3] = -18; seagullWxR[4] = 4;
-        seagullWyR[0] = 4; seagullWyR[1] = (int) (22 - wingFlap); seagullWyR[2] = (int) (34 - wingFlap * 1.3); seagullWyR[3] = (int) (16 - wingFlap * 0.8); seagullWyR[4] = 4;
-        g.setColor(COLOR_SEAGULL_WING_BACK);
-        g.fillPolygon(seagullWxR, seagullWyR, 5);
-
-        seagullWxRin[0] = -3; seagullWxRin[1] = -12; seagullWxRin[2] = -26; seagullWxRin[3] = -16; seagullWxRin[4] = 3;
-        seagullWyRin[0] = 3; seagullWyRin[1] = (int) (20 - wingFlap); seagullWyRin[2] = (int) (30 - wingFlap * 1.3); seagullWyRin[3] = (int) (14 - wingFlap * 0.8); seagullWyRin[4] = 3;
-        g.setColor(COLOR_SEAGULL_WING_INNER);
-        g.fillPolygon(seagullWxRin, seagullWyRin, 5);
-
-        g.setColor(COLOR_SEAGULL_WING_TIP);
-        g.fillOval(-31, (int) (27 - wingFlap * 1.3), 8, 8);
-        g.setColor(Color.WHITE);
-        g.fillRect(-29, (int) (29 - wingFlap * 1.3), 2, 2);
-
-        // 2. Đuôi chim hải âu xòe quạt
-        seagullTailX[0] = -16; seagullTailX[1] = -28; seagullTailX[2] = -28;
-        seagullTailY[0] = 0; seagullTailY[1] = -8; seagullTailY[2] = 8;
-        g.setColor(COLOR_SEAGULL_TAIL);
-        g.fillPolygon(seagullTailX, seagullTailY, 3);
-
-        // 3. Thân chim thon gọn trắng tinh
-        g.setColor(COLOR_SEAGULL_BODY_BORDER); // Viền thân
-        g.fillOval(-18, -8, 38, 16);
-        g.setColor(Color.WHITE); // Thân trắng muốt
-        g.fillOval(-17, -7, 36, 14);
-
-        // 4. Mỏ chim hải âu màu vàng với chấm đỏ đặc trưng (Red spot on lower bill)
-        seagullBeakX[0] = 18; seagullBeakX[1] = 30; seagullBeakX[2] = 18;
-        seagullBeakY[0] = -3; seagullBeakY[1] = 0; seagullBeakY[2] = 3;
-        g.setColor(COLOR_SEAGULL_BEAK); // Mỏ vàng tươi
-        g.fillPolygon(seagullBeakX, seagullBeakY, 3);
-
-        // Chấm đỏ nhận diện nổi tiếng của chim hải âu (Gonys spot)
-        g.setColor(COLOR_SEAGULL_RED_SPOT);
-        g.fillRect(24, 0, 3, 2);
-
-        // 5. Đôi mắt đen láy
-        g.setColor(COLOR_SEAGULL_EYE);
-        g.fillOval(14, -5, 3, 3);
-        g.fillOval(14, 2, 3, 3);
-
-        g.setTransform(old);
+        CreatureEffectsRenderer.drawSeagull(g, camera, seagull, animTime);
     }
 
     /**
@@ -7828,18 +7405,23 @@ public class LayeredRenderer {
         drawSkillSlot(g, 14, 30, 22, "Q", "Phun Độc", "(25MP)", true, 1, canSpit,
                 player.getVenomCooldownTimer(), 0.45, 0);
 
+        // Chiêu W: Phun quạt 3 cầu [W] (35 MP, Yêu cầu Cấp 3)
+        boolean canFan = curMp >= Config.SnakeConfig.FAN_SPIT_MANA && player.getFanCooldownTimer() <= 0;
+        drawSkillSlot(g, 176, 30, 22, "W", "Phun Quạt", "(35MP)", level >= 3, 3, canFan,
+                player.getFanCooldownTimer(), Config.SnakeConfig.FAN_SPIT_COOLDOWN, 4);
+
         // Chiêu 2: Rung đuôi [E / F] (35 MP, Yêu cầu Cấp 2)
         boolean canRattle = curMp >= Config.SnakeConfig.RATTLE_TAIL_MANA && player.getRattleCooldownTimer() <= 0;
-        drawSkillSlot(g, 185, 30, 22, "E", "Rung Đuôi", "(35MP)", level >= 2, 2, canRattle,
+        drawSkillSlot(g, 344, 30, 22, "E", "Rung Đuôi", "(35MP)", level >= 2, 2, canRattle,
                 player.getRattleCooldownTimer(), Config.SnakeConfig.RATTLE_TAIL_COOLDOWN, 1);
 
         // Chiêu 3: Lướt Dash [SPACE] (Cấp 2+)
         boolean canDash = player.getDashCooldownTimer() <= 0;
-        drawSkillSlot(g, 355, 30, 22, "SPC", "Lướt Dash", "", level >= 2, 2, canDash,
+        drawSkillSlot(g, 512, 30, 22, "SPC", "Lướt Dash", "", level >= 2, 2, canDash,
                 player.getDashCooldownTimer(), Config.SnakeConfig.DASH_COOLDOWN, 2);
 
         // Chiêu 4: Nội Tại Da Dày [PASSIVE] (-20% DMG, Cấp 3+)
-        drawSkillSlot(g, 510, 30, 22, "P", "Da Dày", "(-20%)", level >= 3, 3, true,
+        drawSkillSlot(g, 654, 30, 22, "P", "Da Dày", "(-20%)", level >= 3, 3, true,
                 0, 1.0, 3);
 
         // Trạng thái ẩn nấp / bơi / con mồi sống bên góc phải
@@ -7908,6 +7490,17 @@ public class LayeredRenderer {
                 g.setColor(new Color(254, 240, 138));
                 g.fillRect(cx - 1, cy - 3, 2, 6);
                 g.fillRect(cx - 3, cy - 1, 6, 2);
+            }
+            case 4 -> {
+                // Icon Phun Quạt 3 Cầu (Fan Volley)
+                g.setColor(canCast ? new Color(74, 222, 128) : new Color(34, 197, 94, 120));
+                g.fillOval(cx - 6, cy - 6, 4, 4);
+                g.fillOval(cx + 2, cy - 6, 4, 4);
+                g.fillOval(cx - 2, cy - 8, 4, 4);
+                g.setColor(new Color(220, 252, 231));
+                g.drawLine(cx, cy + 5, cx - 4, cy - 4);
+                g.drawLine(cx, cy + 5, cx, cy - 6);
+                g.drawLine(cx, cy + 5, cx + 4, cy - 4);
             }
         }
     }
@@ -8053,1307 +7646,100 @@ public class LayeredRenderer {
         return 0;
     }
 
+    public static final int MENU_BTN_PLAY = MenuRenderer.MENU_BTN_PLAY;
+    public static final int MENU_BTN_STAGE = MenuRenderer.MENU_BTN_STAGE;
+    public static final int MENU_BTN_GUIDE = MenuRenderer.MENU_BTN_GUIDE;
+    public static final int MENU_BTN_EXIT = MenuRenderer.MENU_BTN_EXIT;
+    public static final int PAUSE_BTN_RESUME = MenuRenderer.PAUSE_BTN_RESUME;
+    public static final int PAUSE_BTN_RESTART = MenuRenderer.PAUSE_BTN_RESTART;
+    public static final int PAUSE_BTN_CHANGE_MAP = MenuRenderer.PAUSE_BTN_CHANGE_MAP;
+    public static final int PAUSE_BTN_EXIT = MenuRenderer.PAUSE_BTN_EXIT;
+
     public void renderLevelUpModal(Graphics2D g, int viewW, int viewH, Point mousePos) {
-        // 1. Phủ màn đen mờ toàn màn hình
-        g.setColor(new Color(10, 15, 26, 220));
-        g.fillRect(0, 0, viewW, viewH);
-
-        // 2. Banner tiêu đề phía trên
-        g.setFont(FONT_TITLE_MODAL);
-        String title = "★ THĂNG CẤP TIẾN HÓA! CHỌN 1 THUỘC TÍNH NÂNG CẤP ★";
-        int tw = g.getFontMetrics().stringWidth(title);
-        g.setColor(new Color(0, 0, 0, 180));
-        g.drawString(title, (viewW - tw) / 2 + 2, (viewH / 2) - 158);
-        g.setColor(new Color(250, 204, 21));
-        g.drawString(title, (viewW - tw) / 2, (viewH / 2) - 160);
-
-        g.setFont(FONT_HUD_LABEL);
-        g.setColor(new Color(203, 213, 225));
-        String sub = "Nhấn phím [1], [2], [3] hoặc CLICK CHUỘT vào thẻ bài để xác nhận lựa chọn";
-        int sw = g.getFontMetrics().stringWidth(sub);
-        g.drawString(sub, (viewW - sw) / 2, (viewH / 2) - 130);
-
-        // 3. Ba Thẻ Thuộc Tính Nâng Cấp
-        int cardW = 220;
-        int cardH = 270;
-        int gap = 24;
-        int totalW = cardW * 3 + gap * 2;
-        int startX = (viewW - totalW) / 2;
-        int startY = (viewH - cardH) / 2 + 20;
-
-        int hoveredOption = getHoveredCardOption(viewW, viewH, mousePos);
-
-        // Card 1: Tăng Tốc Độ Chạy Cơ Bản
-        drawUpgradeCard(g, startX, startY, cardW, cardH, 1,
-                "⚡ TỐC ĐỘ DI CHUYỂN",
-                "TĂNG TỐC CHẠY CƠ BẢN",
-                new String[]{
-                        "• +25 px/s Tốc độ cơ bản",
-                        "• +35 px/s Tốc độ bơi & sprint",
-                        "• Uốn lượn thần tốc, né đòn",
-                        "• Dễ dàng rượt đuổi con mồi"
-                },
-                new Color(56, 189, 248),
-                hoveredOption == 1
-        );
-
-        // Card 2: Tăng Dame Cơ Bản Cho Chiêu
-        drawUpgradeCard(g, startX + cardW + gap, startY, cardW, cardH, 2,
-                "⚔ UY LỰC ĐỘC TỐ",
-                "TĂNG DAME CHIÊU THỨC",
-                new String[]{
-                        "• +15 Sát thương Phun Độc",
-                        "• +4 Sát thương DoT rút độc",
-                        "• +20 Sát thương Rung Đuôi",
-                        "• Bào mòn và hạ Boss cực nhanh"
-                },
-                new Color(192, 132, 252),
-                hoveredOption == 2
-        );
-
-        // Card 3: Tăng Máu Cơ Bản
-        drawUpgradeCard(g, startX + (cardW + gap) * 2, startY, cardW, cardH, 3,
-                "♥ THỂ CHẤT BỀN BỈ",
-                "TĂNG MÁU CƠ BẢN",
-                new String[]{
-                        "• +60 Máu tối đa (Max HP)",
-                        "• Hồi phục +35 Máu tức thì",
-                        "• Hồi phục +40 Mana khẩn cấp",
-                        "• Trở thành pháo đài sinh tồn"
-                },
-                new Color(74, 222, 128),
-                hoveredOption == 3
-        );
+        MenuRenderer.renderLevelUpModal(g, viewW, viewH, mousePos);
     }
-
-    private void drawUpgradeCard(Graphics2D g, int cx, int cy, int cw, int ch, int option,
-                                String category, String name, String[] perks, Color accent, boolean hovered) {
-        int drawY = hovered ? cy - 8 : cy;
-
-        // Đổ bóng thẻ
-        g.setColor(new Color(0, 0, 0, hovered ? 160 : 100));
-        g.fillRoundRect(cx + 4, drawY + 8, cw, ch, 14, 14);
-
-        // Nền thẻ
-        g.setColor(hovered ? new Color(30, 41, 59, 245) : new Color(15, 23, 42, 235));
-        g.fillRoundRect(cx, drawY, cw, ch, 14, 14);
-
-        // Viền thẻ
-        g.setColor(hovered ? accent : new Color(71, 85, 105));
-        g.setStroke(new BasicStroke(hovered ? 3.0f : 1.5f));
-        g.drawRoundRect(cx, drawY, cw, ch, 14, 14);
-
-        // Badge Phím Tắt
-        g.setColor(hovered ? accent : new Color(51, 65, 85));
-        g.fillRoundRect(cx + 12, drawY + 12, 54, 22, 6, 6);
-        g.setFont(FONT_HUD_BOLD);
-        g.setColor(hovered ? Color.BLACK : Color.WHITE);
-        g.drawString("[" + option + "]", cx + 27, drawY + 27);
-
-        // Nhãn danh mục
-        g.setFont(FONT_BADGE);
-        g.setColor(accent);
-        g.drawString(category, cx + 72, drawY + 27);
-
-        // Tên thuộc tính
-        g.setFont(FONT_TITLE_CARD);
-        g.setColor(Color.WHITE);
-        g.drawString(name, cx + 14, drawY + 60);
-
-        // Đường gạch ngang phân tách
-        g.setColor(new Color(51, 65, 85));
-        g.drawLine(cx + 14, drawY + 70, cx + cw - 14, drawY + 70);
-
-        // Các dòng chi tiết
-        g.setFont(FONT_BODY);
-        g.setColor(new Color(226, 232, 240));
-        int py = drawY + 95;
-        for (String perk : perks) {
-            g.drawString(perk, cx + 12, py);
-            py += 24;
-        }
-
-        // Nút bấm ở đáy thẻ
-        int btnW = cw - 28;
-        int btnH = 34;
-        int btnX = cx + 14;
-        int btnY = drawY + ch - 46;
-
-        g.setColor(hovered ? accent : new Color(30, 41, 59));
-        g.fillRoundRect(btnX, btnY, btnW, btnH, 8, 8);
-        g.setColor(hovered ? Color.WHITE : new Color(148, 163, 184));
-        g.drawRoundRect(btnX, btnY, btnW, btnH, 8, 8);
-
-        g.setFont(FONT_BUTTON);
-        g.setColor(hovered ? Color.BLACK : Color.WHITE);
-        String btnText = hovered ? "▶ CLICK ĐỂ CHỌN ◀" : "Nhấn [" + option + "] để chọn";
-        int bw = g.getFontMetrics().stringWidth(btnText);
-        g.drawString(btnText, btnX + (btnW - bw) / 2, btnY + 21);
-    }
-
-    // ==========================================
-    // MÀN HÌNH CHÍNH (MAIN MENU)
-    // ==========================================
-    public static final int MENU_BTN_PLAY = 1;
-    public static final int MENU_BTN_STAGE = 2;
-    public static final int MENU_BTN_GUIDE = 3;
-    public static final int MENU_BTN_EXIT = 4;
-
     public int getHoveredMainMenuButton(int viewW, int viewH, Point mousePos) {
-        if (mousePos == null) return 0;
-        int btnW = 360;
-        int btnH = 50;
-        int startX = (viewW - btnW) / 2;
-        int startY = viewH / 2 - 10;
-        int gap = 62;
-
-        for (int i = 0; i < 4; i++) {
-            Rectangle r = new Rectangle(startX, startY + i * gap, btnW, btnH);
-            if (r.contains(mousePos)) {
-                return i + 1;
-            }
-        }
-        return 0;
+        return MenuRenderer.getHoveredMainMenuButton(viewW, viewH, mousePos);
     }
-
     public void renderMainMenu(Graphics2D g, int viewW, int viewH, Point mousePos, double animTime) {
-        // Nền chuyển màu Gradient rừng sâu kỳ bí
-        GradientPaint bgGrad = new GradientPaint(
-                0, 0, new Color(10, 25, 18),
-                0, viewH, new Color(15, 23, 42)
-        );
-        g.setPaint(bgGrad);
-        g.fillRect(0, 0, viewW, viewH);
-
-        // Họa tiết trang trí lưới ô mờ & mây trôi
-        g.setColor(new Color(34, 197, 94, 25));
-        for (int x = 0; x < viewW; x += 40) {
-            g.drawLine(x, 0, x, viewH);
-        }
-        for (int y = 0; y < viewH; y += 40) {
-            g.drawLine(0, y, viewW, y);
-        }
-
-        // Đom đóm & hạt sinh thái bay lơ lửng
-        for (int i = 0; i < 28; i++) {
-            double px = ((i * 97 + animTime * 35) % (viewW + 40)) - 20;
-            double py = ((i * 139 + Math.sin(animTime * 1.5 + i) * 35) % (viewH + 40)) - 20;
-            int r = (i % 3) + 2;
-            g.setColor(new Color(250, 204, 21, 90 + (int)(Math.sin(animTime * 2.0 + i) * 60)));
-            g.fillOval((int) px, (int) py, r * 2, r * 2);
-        }
-
-        // Họa tiết Rắn khổng lồ uốn lượn phong cách Silhouette ở nền
-        g.setColor(new Color(34, 197, 94, 30));
-        for (int i = 0; i < 24; i++) {
-            double sx = viewW * 0.15 + i * 28 + Math.sin(animTime * 2.5 - i * 0.3) * 35;
-            double sy = viewH * 0.32 + Math.cos(animTime * 2.0 - i * 0.25) * 45;
-            int sr = 38 - i;
-            if (sr > 10) g.fillOval((int) sx - sr, (int) sy - sr, sr * 2, sr * 2);
-        }
-
-        // BANNER TIÊU ĐỀ CHÍNH (TITLE LOGO)
-        int titleY = viewH / 2 - 165;
-        g.setFont(FONT_TITLE_HUGE);
-        String mainTitle = "SNAKE ARENA: ECOSYSTEM";
-        int tw = g.getFontMetrics().stringWidth(mainTitle);
-
-        // Đổ bóng tiêu đề
-        g.setColor(new Color(0, 0, 0, 220));
-        g.drawString(mainTitle, (viewW - tw) / 2 + 3, titleY + 3);
-        // Hào quang vàng kim
-        g.setColor(new Color(250, 204, 21, 140));
-        g.drawString(mainTitle, (viewW - tw) / 2 - 1, titleY - 1);
-        // Chữ chính màu xanh ngọc lục bảo rực sáng
-        g.setColor(new Color(74, 222, 128));
-        g.drawString(mainTitle, (viewW - tw) / 2, titleY);
-
-        // Phụ đề phong thái sử thi
-        g.setFont(FONT_TITLE_SECTION);
-        String sub = "CHIẾN BINH SINH TỒN THẢO NGUYÊN & ĐẦM LẦY HOANG DÃ";
-        int sw = g.getFontMetrics().stringWidth(sub);
-        g.setColor(new Color(226, 232, 240, 220));
-        g.drawString(sub, (viewW - sw) / 2, titleY + 36);
-
-        // Đường gạch hoa văn rực rỡ
-        int lineW = 420;
-        g.setColor(new Color(250, 204, 21, 180));
-        g.fillRect((viewW - lineW) / 2, titleY + 46, lineW, 2);
-
-        // 4 NÚT BẤM MENU CHÍNH
-        int hovered = getHoveredMainMenuButton(viewW, viewH, mousePos);
-        int btnW = 360;
-        int btnH = 50;
-        int startX = (viewW - btnW) / 2;
-        int startY = viewH / 2 - 10;
-        int gap = 62;
-
-        drawMenuButton(g, startX, startY, btnW, btnH, "▶  CHƠI MÀN 1 - THẢO NGUYÊN", new Color(34, 197, 94), hovered == MENU_BTN_PLAY);
-        drawMenuButton(g, startX, startY + gap, btnW, btnH, "✦  DANH SÁCH MÀN CHƠI", new Color(56, 189, 248), hovered == MENU_BTN_STAGE);
-        drawMenuButton(g, startX, startY + gap * 2, btnW, btnH, "?  HƯỚNG DẪN ĐIỀU KHIỂN", new Color(250, 204, 21), hovered == MENU_BTN_GUIDE);
-        drawMenuButton(g, startX, startY + gap * 3, btnW, btnH, "✕  THOÁT TRÒ CHƠI", new Color(239, 68, 68), hovered == MENU_BTN_EXIT);
-
-        // Footer phiên bản
-        g.setFont(FONT_SMALL_REGULAR);
-        g.setColor(new Color(148, 163, 184));
-        String ver = "Phiên bản Java SE 21 | Snake Arena Ecosystem v2.5 | 60 FPS Engine";
-        g.drawString(ver, (viewW - g.getFontMetrics().stringWidth(ver)) / 2, viewH - 24);
+        MenuRenderer.renderMainMenu(g, viewW, viewH, mousePos, animTime);
     }
-
-    private void drawMenuButton(Graphics2D g, int x, int y, int w, int h, String text, Color accent, boolean hovered) {
-        int drawY = hovered ? y - 3 : y;
-
-        // Đổ bóng nút
-        g.setColor(new Color(0, 0, 0, hovered ? 180 : 120));
-        g.fillRoundRect(x + 3, drawY + 6, w, h, 12, 12);
-
-        // Nền nút
-        g.setColor(hovered ? new Color(30, 41, 59, 250) : new Color(15, 23, 42, 235));
-        g.fillRoundRect(x, drawY, w, h, 12, 12);
-
-        // Viền nút rực sáng
-        g.setColor(hovered ? accent : new Color(71, 85, 105));
-        g.setStroke(new BasicStroke(hovered ? 2.5f : 1.5f));
-        g.drawRoundRect(x, drawY, w, h, 12, 12);
-
-        // Chấm tròn báo trạng thái
-        g.setColor(accent);
-        g.fillOval(x + 18, drawY + (h - 10) / 2, 10, 10);
-
-        // Chữ trên nút
-        g.setFont(FONT_BUTTON);
-        g.setColor(hovered ? Color.WHITE : new Color(226, 232, 240));
-        int tw = g.getFontMetrics().stringWidth(text);
-        g.drawString(text, x + (w - tw) / 2 + 8, drawY + h / 2 + 6);
-    }
-
-    // ==========================================
-    // GIAO DIỆN CHỌN MÀN CHƠI (STAGE SELECT)
-    // ==========================================
     public int getHoveredStageCard(int viewW, int viewH, Point mousePos) {
-        if (mousePos == null) return 0;
-        int cardW = 270;
-        int cardH = 360;
-        int gap = 24;
-        int totalW = cardW * 3 + gap * 2;
-        int startX = (viewW - totalW) / 2;
-        int startY = (viewH - cardH) / 2 - 15;
-
-        for (int i = 0; i < 3; i++) {
-            Rectangle r = new Rectangle(startX + i * (cardW + gap), startY, cardW, cardH);
-            if (r.contains(mousePos)) {
-                return i + 1; // 1: Stage 1, 2: Stage 2, 3: Stage 3
-            }
-        }
-
-        // Nút quay lại menu ở đáy
-        Rectangle backBtn = new Rectangle((viewW - 240) / 2, startY + cardH + 28, 240, 44);
-        if (backBtn.contains(mousePos)) {
-            return 99; // Quay lại Menu
-        }
-        return 0;
+        return MenuRenderer.getHoveredStageCard(viewW, viewH, mousePos);
     }
-
     public void renderStageSelect(Graphics2D g, int viewW, int viewH, Point mousePos, double animTime) {
-        // Nền chuyển màu
-        GradientPaint bg = new GradientPaint(0, 0, new Color(15, 23, 42), 0, viewH, new Color(10, 15, 26));
-        g.setPaint(bg);
-        g.fillRect(0, 0, viewW, viewH);
-
-        // Tiêu đề
-        g.setFont(FONT_TITLE_LARGE);
-        String title = "★ CHỌN MÀN CHƠI (STAGE SELECT) ★";
-        int tw = g.getFontMetrics().stringWidth(title);
-        g.setColor(new Color(250, 204, 21));
-        g.drawString(title, (viewW - tw) / 2, 60);
-
-        g.setFont(FONT_BODY);
-        g.setColor(new Color(203, 213, 225));
-        String sub = "Tiêu diệt toàn bộ Boss của màn để giành Chiến Thắng (Victory)";
-        g.drawString(sub, (viewW - g.getFontMetrics().stringWidth(sub)) / 2, 88);
-
-        List<Stage> stages = StageRegistry.getAll();
-        int cardW = 270;
-        int cardH = 360;
-        int gap = 24;
-        int totalW = cardW * stages.size() + gap * Math.max(0, stages.size() - 1);
-        int startX = (viewW - totalW) / 2;
-        int startY = (viewH - cardH) / 2 - 15;
-
-        int hovered = getHoveredStageCard(viewW, viewH, mousePos);
-
-        // Vẽ thẻ tự động từ StageRegistry (Đa hình OOP)
-        for (int i = 0; i < stages.size(); i++) {
-            Stage s = stages.get(i);
-            boolean unlocked = s.isPlayable();
-            String stars = "★".repeat(Math.max(1, s.getDifficultyStars()));
-            String diffLine = "• Độ khó: " + s.getDifficultyLabel() + " (" + stars + ")";
-            String bossLine = "• Số Boss cần hạ: " + s.getTotalBossCount() + " Boss";
-            String objLine = "• Mục tiêu: " + s.getObjectiveSummary();
-            String descLine = "• " + s.getDescription();
-
-            // Tách dòng mô tả ngắn gọn để không tràn khung thẻ
-            String[] details = new String[] {
-                    diffLine,
-                    bossLine,
-                    objLine.length() > 36 ? objLine.substring(0, 36) + "..." : objLine,
-                    descLine.length() > 36 ? descLine.substring(0, 36) : descLine,
-                    descLine.length() > 36 ? "  " + descLine.substring(36, Math.min(descLine.length(), 72)) : ""
-            };
-
-            drawStageCard(
-                    g,
-                    startX + i * (cardW + gap),
-                    startY,
-                    cardW,
-                    cardH,
-                    s.getId(),
-                    "MÀN " + s.getId() + ": " + s.getName().toUpperCase(),
-                    unlocked ? "[SẴN SÀNG]" : "[ĐANG KHÓA]",
-                    details,
-                    unlocked ? "▶ VÀO TRẬN CHIẾN" : "[CHƯA MỞ]",
-                    unlocked ? s.getAccentColor() : new Color(100, 116, 139),
-                    unlocked,
-                    hovered == s.getId()
-            );
-        }
-
-        // NÚT QUAY LẠI MENU CHÍNH
-        int backW = 240;
-        int backH = 44;
-        int backX = (viewW - backW) / 2;
-        int backY = startY + cardH + 28;
-        boolean backHovered = (hovered == 99);
-
-        g.setColor(backHovered ? new Color(51, 65, 85) : new Color(30, 41, 59));
-        g.fillRoundRect(backX, backY, backW, backH, 10, 10);
-        g.setColor(backHovered ? new Color(250, 204, 21) : new Color(100, 116, 139));
-        g.setStroke(new BasicStroke(backHovered ? 2.0f : 1.0f));
-        g.drawRoundRect(backX, backY, backW, backH, 10, 10);
-
-        g.setFont(FONT_BUTTON);
-        g.setColor(backHovered ? Color.WHITE : new Color(203, 213, 225));
-        String backText = "◀  VỀ MENU CHÍNH";
-        int bw = g.getFontMetrics().stringWidth(backText);
-        g.drawString(backText, backX + (backW - bw) / 2, backY + 27);
+        MenuRenderer.renderStageSelect(g, viewW, viewH, mousePos, animTime);
     }
-
-        private void drawStageCard(Graphics2D g, int cx, int cy, int cw, int ch, int stageNum,
-        String title, String statusBadge, String[] details,
-                String actionText, Color accent, boolean unlocked, boolean hovered) {
-            int drawY = (hovered && unlocked) ? cy - 6 : cy;
-
-            // Bóng đổ
-            g.setColor(new Color(0, 0, 0, hovered ? 180 : 110));
-            g.fillRoundRect(cx + 4, drawY + 6, cw, ch, 14, 14);
-
-            // Nền thẻ
-            g.setColor(hovered && unlocked ? new Color(24, 34, 48, 250) : new Color(15, 23, 42, 235));
-            g.fillRoundRect(cx, drawY, cw, ch, 14, 14);
-
-            // Viền thẻ
-            g.setColor(hovered && unlocked ? accent : (unlocked ? new Color(51, 65, 85) : new Color(30, 41, 59)));
-            g.setStroke(new BasicStroke(hovered && unlocked ? 2.5f : 1.5f));
-            g.drawRoundRect(cx, drawY, cw, ch, 14, 14);
-
-            // Header huy hiệu màn
-            g.setColor(unlocked ? accent : new Color(71, 85, 105));
-            g.fillRoundRect(cx + 14, drawY + 14, 76, 22, 6, 6);
-            g.setFont(FONT_BADGE);
-            g.setColor(unlocked ? Color.BLACK : Color.WHITE);
-            g.drawString("MÀN 0" + stageNum, cx + 22, drawY + 29);
-
-            // Trạng thái mở / khóa
-            g.setFont(FONT_BADGE);
-            g.setColor(accent);
-            g.drawString(statusBadge, cx + 100, drawY + 29);
-
-            // Tên màn chơi
-            g.setFont(FONT_TITLE_CARD);
-            g.setColor(unlocked ? Color.WHITE : new Color(148, 163, 184));
-            g.drawString(title, cx + 14, drawY + 64);
-
-            // Đường phân tách
-            g.setColor(new Color(51, 65, 85));
-            g.drawLine(cx + 14, drawY + 74, cx + cw - 14, drawY + 74);
-
-            // Nội dung chi tiết
-            g.setFont(FONT_BODY);
-            g.setColor(unlocked ? new Color(226, 232, 240) : new Color(100, 116, 139));
-            int py = drawY + 102;
-            for (String line : details) {
-                g.drawString(line, cx + 14, py);
-                py += 24;
-            }
-
-            // Nút hành động đáy thẻ
-            int btnW = cw - 28;
-            int btnH = 38;
-            int btnX = cx + 14;
-            int btnY = drawY + ch - 52;
-
-            if (unlocked) {
-                g.setColor(hovered ? accent : new Color(22, 101, 52));
-                g.fillRoundRect(btnX, btnY, btnW, btnH, 8, 8);
-                g.setColor(hovered ? Color.WHITE : new Color(74, 222, 128));
-                g.drawRoundRect(btnX, btnY, btnW, btnH, 8, 8);
-
-                g.setFont(FONT_BUTTON);
-                g.setColor(hovered ? Color.BLACK : Color.WHITE);
-                int aw = g.getFontMetrics().stringWidth(actionText);
-                g.drawString(actionText, btnX + (btnW - aw) / 2, btnY + 24);
-            } else {
-                g.setColor(new Color(30, 41, 59));
-                g.fillRoundRect(btnX, btnY, btnW, btnH, 8, 8);
-                g.setColor(new Color(51, 65, 85));
-                g.drawRoundRect(btnX, btnY, btnW, btnH, 8, 8);
-
-                g.setFont(FONT_BUTTON);
-                g.setColor(new Color(100, 116, 139));
-                int aw = g.getFontMetrics().stringWidth(actionText);
-                g.drawString(actionText, btnX + (btnW - aw) / 2, btnY + 24);
-            }
-        }
-
-        // ==========================================
-        // MODAL HƯỚNG DẪN ĐIỀU KHIỂN (HOW TO PLAY)
-        // ==========================================
-        public boolean isHoveredHowToPlayClose(int viewW, int viewH, Point mousePos) {
-            if (mousePos == null) return false;
-            int modalW = 920;
-            int modalH = 600;
-            int my = (viewH - modalH) / 2;
-            int btnW = 260;
-            int btnH = 38;
-            int bx = (viewW - btnW) / 2;
-            int by = my + modalH - 50;
-            Rectangle r = new Rectangle(bx, by, btnW, btnH);
-            return r.contains(mousePos);
-        }
-
-        public void renderHowToPlayModal(Graphics2D g, int viewW, int viewH, Point mousePos) {
-            // Phủ mờ toàn màn hình
-            g.setColor(new Color(8, 12, 22, 235));
-            g.fillRect(0, 0, viewW, viewH);
-
-            int modalW = 920;
-            int modalH = 600;
-            int mx = (viewW - modalW) / 2;
-            int my = (viewH - modalH) / 2;
-
-            // Đổ bóng hộp
-            g.setColor(new Color(0, 0, 0, 220));
-            g.fillRoundRect(mx + 4, my + 8, modalW, modalH, 16, 16);
-
-            // Nền khung hướng dẫn
-            g.setColor(new Color(15, 23, 42, 252));
-            g.fillRoundRect(mx, my, modalW, modalH, 16, 16);
-            g.setColor(new Color(250, 204, 21));
-            g.setStroke(new BasicStroke(2.0f));
-            g.drawRoundRect(mx, my, modalW, modalH, 16, 16);
-
-            // Tiêu đề chính
-            g.setFont(FONT_TITLE_MODAL);
-            String title = "[ CẨM NANG SINH TỒN & BÍ KÍP ĐIỀU KHIỂN TOÀN TẬP ]";
-            int tw = g.getFontMetrics().stringWidth(title);
-            g.setColor(new Color(250, 204, 21));
-            g.drawString(title, mx + (modalW - tw) / 2, my + 34);
-
-            g.setFont(FONT_BODY);
-            g.setColor(new Color(148, 163, 184));
-            String sub = "Chi tiết toàn bộ kỹ năng, cơ chế môi trường sinh thái và mục tiêu chiến thắng cả 2 màn chơi";
-            int sw = g.getFontMetrics().stringWidth(sub);
-            g.drawString(sub, mx + (modalW - sw) / 2, my + 52);
-
-            // Đường gạch ngang phân cách
-            g.setColor(new Color(51, 65, 85));
-            g.drawLine(mx + 20, my + 64, mx + modalW - 20, my + 64);
-
-            // Đường gạch dọc phân cách 2 cột
-            g.drawLine(mx + 456, my + 74, mx + 456, my + modalH - 64);
-
-            // TIÊU ĐỀ 2 CỘT (Sử dụng ký tự chuẩn để tránh lỗi font)
-            int col1X = mx + 20;
-            int col2X = mx + 474;
-            int colW = 426;
-
-            g.setFont(FONT_HUD_BOLD);
-            g.setColor(new Color(56, 189, 248));
-            g.drawString(">>  KỸ NĂNG CHIẾN ĐẤU & THAO TÁC", col1X + 4, my + 86);
-
-            g.setColor(new Color(250, 204, 21));
-            g.drawString("--  HỆ SINH THÁI, TIẾN HÓA & MỤC TIÊU  --", col2X + 4, my + 86);
-
-            // CỘT 1: 5 THẺ KỸ NĂNG VÀ THAO TÁC ĐIỀU KHIỂN
-            int c1Y = my + 98;
-            int c1H = 66;
-            int gap1 = 8;
-
-            drawGuideCard(g, col1X, c1Y, colW, c1H,
-                    "[DI CHUYỂN]", "ĐIỀU HƯỚNG ĐẦU RẮN", "Chuột / WASD",
-                    new String[]{
-                            "• Rê chuột định hướng đầu rắn hoặc dùng phím mũi tên / WASD.",
-                            "• Rắn uốn lượn nhịp nhàng theo trỏ chuột, né tránh vật cản và đá."
-                    },
-                    new Color(56, 189, 248)
-            );
-
-            drawGuideCard(g, col1X, c1Y + (c1H + gap1), colW, c1H,
-                    "[TĂNG TỐC]", "BƠI NHANH & LƯỚT HÚC", "SHIFT / SPACE",
-                    new String[]{
-                            "• Giữ CHUỘT TRÁI hoặc SHIFT để bơi/chạy nhanh (tốn thể lực).",
-                            "• Bấm SPACE để LƯỚT HÚC (Dash) gây 40+ sát thương và húc văng quái!"
-                    },
-                    new Color(250, 204, 21)
-            );
-
-            drawGuideCard(g, col1X, c1Y + (c1H + gap1) * 2, colW, c1H,
-                    "[CHIÊU 1]", "PHUN ĐỘC NỔ LAN (AoE)", "Chuột Phải / Q",
-                    new String[]{
-                            "• Bắn tia độc phát nổ lan diện rộng (AoE 68px), diệt sạch bầy mồi/đàn cá!",
-                            "• Gây sát thương nổ + rút độc DoT cực mạnh cho Boss và Cá sấu."
-                    },
-                    new Color(192, 132, 252)
-            );
-
-            drawGuideCard(g, col1X, c1Y + (c1H + gap1) * 3, colW, c1H,
-                    "[CHIÊU 2]", "RUNG ĐUÔI CHẤN ĐỘNG", "Phím [E] / [F]",
-                    new String[]{
-                            "• Tạo sóng âm chấn động hình vòng tròn làm choáng diện rộng 1.8s.",
-                            "• Đẩy lùi mọi kẻ thù ra xa 90px, giải vây khẩn cấp khi bị quây bắt!"
-                    },
-                    new Color(249, 115, 22)
-            );
-
-            drawGuideCard(g, col1X, c1Y + (c1H + gap1) * 4, colW, c1H,
-                    "[HỆ THỐNG]", "MENU TẠM DỪNG & TÙY CHỌN", "[P] / [ESC]",
-                    new String[]{
-                            "• Phím [P] / [ESC] mở Menu: Tiếp tục, Chơi lại [R], Đổi map [M], Thoát [Q].",
-                            "• Điều hướng bằng chuột hoặc phím Lên / Xuống (W / S) + [ENTER]."
-                    },
-                    new Color(148, 163, 184)
-            );
-
-            // CỘT 2: 4 THẺ HỆ SINH THÁI, TIẾN HÓA & MỤC TIÊU CHIẾN THẮNG
-            int c2Y = my + 98;
-            int c2H = 85;
-            int gap2 = 8;
-
-            drawGuideCard(g, col2X, c2Y, colW, c2H,
-                    "[HỒI PHỤC]", "HỒI MÁU & ẨN NẤP", "Tự nhiên / Cỏ / Diệt quái",
-                    new String[]{
-                            "• Tự nhiên hồi +1 HP/s. Nấp Bụi cỏ/Hang đá/Rạn san hô tăng lên +4 HP/s.",
-                            "• Tiêu diệt mục tiêu để hồi máu: Mồi (+2-3 HP), Rắn AI / Cá sấu (+12-15 HP), Boss (+40 HP).",
-                            "• Nấp trong cỏ/san hô còn giúp tránh kẻ săn mồi; chui Hang Đá để dịch chuyển tức thời!"
-                    },
-                    new Color(74, 222, 128)
-            );
-
-            drawGuideCard(g, col2X, c2Y + (c2H + gap2), colW, c2H,
-                    "[SĂN MỒI]", "ĐỘNG VẬT NHỎ & ĐIỂM EXP", "3 ~ 12 EXP / Con",
-                    new String[]{
-                            "• Cá nhỏ, chuột, ếch, bướm: Nhận từ 3 EXP mỗi con khi ăn hoặc bắn hạ.",
-                            "• Thỏ & Cá lớn: Nhận 4 EXP. Rắn AI & Cá sấu nhận 10 ~ 12 EXP.",
-                            "• Boss khổng lồ thưởng lượng lớn EXP (60-150 EXP) và 500-1800 Điểm!"
-                    },
-                    new Color(251, 191, 36)
-            );
-
-            drawGuideCard(g, col2X, c2Y + (c2H + gap2) * 2, colW, c2H,
-                    "[TIẾN HÓA]", "THĂNG CẤP TIẾN HÓA", "Phím 1, 2, 3 / Click",
-                    new String[]{
-                            "• Đủ EXP lên cấp: Thân dài thêm, mở khóa chiêu và chọn 1 trong 3 thẻ:",
-                            "  [1] Tăng tốc chạy (+25px/s) | [2] Tăng dame chiêu (+15 Dame)",
-                            "  [3] Tăng Máu tối đa (+60 HP) và hồi phục khẩn cấp +35 Máu tức thì!"
-                    },
-                    new Color(129, 140, 248)
-            );
-
-            drawGuideCard(g, col2X, c2Y + (c2H + gap2) * 3, colW, c2H,
-                    "[MỤC TIÊU]", "MỤC TIÊU CHIẾN THẮNG", "Diệt 2 Boss / Màn",
-                    new String[]{
-                            "• Màn 1 (Thảo Nguyên): Hạ gục Bạch Mao Hùng (Lv2) & Cự Trăn (Lv3).",
-                            "• Màn 2 (Đại Dương): Hạ gục Bạch Tuộc Cự Đại (Lv2) & Hải Long (Lv3).",
-                            "• Tiêu diệt toàn bộ Boss của màn để đoạt danh hiệu Bá Chủ Sinh Thái!"
-                    },
-                    new Color(244, 63, 94)
-            );
-
-            // NÚT ĐÓNG HƯỚNG DẪN Ở ĐÁY
-            int btnW = 260;
-            int btnH = 38;
-            int bx = (viewW - btnW) / 2;
-            int by = my + modalH - 50;
-            boolean hov = isHoveredHowToPlayClose(viewW, viewH, mousePos);
-
-            g.setColor(hov ? new Color(239, 68, 68) : new Color(30, 41, 59));
-            g.fillRoundRect(bx, by, btnW, btnH, 8, 8);
-            g.setColor(hov ? Color.WHITE : new Color(71, 85, 105));
-            g.drawRoundRect(bx, by, btnW, btnH, 8, 8);
-
-            g.setFont(FONT_BUTTON);
-            g.setColor(hov ? Color.WHITE : new Color(226, 232, 240));
-            String closeStr = "X  ĐÓNG HƯỚNG DẪN (ESC)";
-            int cw = g.getFontMetrics().stringWidth(closeStr);
-            g.drawString(closeStr, bx + (btnW - cw) / 2, by + 24);
-        }
-
-        private void drawGuideCard(Graphics2D g, int x, int y, int w, int h,
-        String tag, String title, String hotkey,
-                String[] lines, Color accent) {
-            // Nền thẻ
-            g.setColor(new Color(20, 28, 44, 215));
-            g.fillRoundRect(x, y, w, h, 8, 8);
-            g.setColor(new Color(51, 65, 85, 200));
-            g.setStroke(new BasicStroke(1.0f));
-            g.drawRoundRect(x, y, w, h, 8, 8);
-
-            // Vạch màu chỉ định loại kỹ năng bên trái
-            g.setColor(accent);
-            g.fillRect(x + 2, y + 4, 3, h - 8);
-
-            // Tag danh mục
-            g.setFont(FONT_BADGE);
-            g.setColor(accent);
-            g.drawString(tag, x + 10, y + 18);
-            int tagW = g.getFontMetrics().stringWidth(tag);
-
-            // Tên chức năng
-            g.setColor(Color.WHITE);
-            g.drawString(title, x + 10 + tagW + 6, y + 18);
-
-            // Huy hiệu phím tắt góc phải
-            if (hotkey != null && !hotkey.isEmpty()) {
-                g.setFont(FONT_SMALL_BOLD);
-                int hkw = g.getFontMetrics().stringWidth(hotkey);
-                int badgeW = hkw + 10;
-                int badgeH = 18;
-                int badgeX = x + w - badgeW - 8;
-                int badgeY = y + 5;
-                g.setColor(new Color(30, 41, 59));
-                g.fillRoundRect(badgeX, badgeY, badgeW, badgeH, 4, 4);
-                g.setColor(accent);
-                g.drawRoundRect(badgeX, badgeY, badgeW, badgeH, 4, 4);
-                g.drawString(hotkey, badgeX + 5, badgeY + 13);
-            }
-
-            // Các dòng mô tả chi tiết
-            g.setFont(FONT_SMALL_REGULAR);
-            int textY = y + 34;
-            for (int i = 0; i < lines.length; i++) {
-                g.setColor(i == 0 ? new Color(226, 232, 240) : new Color(148, 163, 184));
-                g.drawString(lines[i], x + 10, textY);
-                textY += 15;
-            }
-        }
-
-        // ==========================================
-        // HUD THEO DÕI TIẾN ĐỘ NHIỆM VỤ MÀN 1
-        // ==========================================
-        public void renderStage1ObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
-        boolean bearDefeated, boolean pythonDefeated, List<Boss> bosses, int playerLevel) {
-            renderStageObjectivesHUD(g, viewW, viewH, currentStage, bearDefeated, pythonDefeated, false, bosses, playerLevel);
-        }
-
-        public void renderStageObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
-        boolean bearDefeated, boolean pythonDefeated, boolean swampKingDefeated,
-        List<Boss> bosses, int playerLevel) {
-            renderStageObjectivesHUD(g, viewW, viewH, currentStage, bearDefeated, pythonDefeated, false, swampKingDefeated, bosses, playerLevel);
-        }
-
-        public void renderStageObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
-        boolean bearDefeated, boolean pythonDefeated,
-        boolean octopusDefeated, boolean swampKingDefeated,
-        List<Boss> bosses, int playerLevel) {
-            // Tự động mờ dần từ 0.5 còn 0.3 sau vài giây, hiện rõ lại khi có cập nhật nhiệm vụ
-            int bossesKilled = (currentStage == 1) ?
-                    ((bearDefeated ? 1 : 0) + (pythonDefeated ? 1 : 0)) :
-                    ((octopusDefeated ? 1 : 0) + (swampKingDefeated ? 1 : 0));
-
-            if (bossesKilled != hudLastBossesKilled) {
-                hudLastBossesKilled = bossesKilled;
-                hudObjectiveFadeTimer = OBJECTIVE_FADE_DELAY;
-                hudObjectiveAlpha = 0.88f; // Bừng sáng khi hạ gục boss hoặc nhận tiến độ mới
-            } else if (hudObjectiveFadeTimer > 0) {
-                hudObjectiveFadeTimer -= 0.016;
-                hudObjectiveAlpha = OBJECTIVE_BASE_ALPHA;
-            } else {
-                hudObjectiveAlpha = (float) Math.max(OBJECTIVE_IDLE_ALPHA, hudObjectiveAlpha - 0.005);
-            }
-
-            int boxW = 222;
-            int boxH = 62;
-            int bx = 14;
-            int by = 64; // Nằm ngay dưới thanh HUD
-
-            // Khung nền tối mờ bo góc
-            int bgAlpha = Math.max(40, (int) (hudObjectiveAlpha * 255));
-            g.setColor(new Color(15, 23, 42, bgAlpha));
-            g.fillRoundRect(bx, by, boxW, boxH, 6, 6);
-
-            Color borderAccent = (currentStage == 1) ? new Color(250, 204, 21) : new Color(56, 189, 248);
-            int borderAlpha = Math.min(255, (int) (hudObjectiveAlpha * 1.6f * 255));
-            g.setColor(new Color(borderAccent.getRed(), borderAccent.getGreen(), borderAccent.getBlue(), borderAlpha));
-            g.drawRoundRect(bx, by, boxW, boxH, 6, 6);
-
-            // Tiêu đề tiến độ nhiệm vụ
-            String headerTitle = "★ MỤC TIÊU: [" + bossesKilled + "/2] BOSS";
-            drawOutlinedPixelString(g, headerTitle, bx + 8, by + 13, borderAccent, HUD_TEXT_OUTLINE, FONT_PIXEL_LABEL, FONT_BADGE);
-            // Thanh tiến độ hạ Boss (Progress Bar)
-            Stage curStageObj = StageRegistry.get(currentStage);
-            int totalBosses = Math.max(1, curStageObj.getTotalBossCount());
-            double bossRatio = Math.min(1.0, (double) bossesKilled / totalBosses);
-            int pBarX = bx + 8;
-            int pBarY = by + 48;
-            int pBarW = boxW - 16;
-            int pBarH = 6;
-            g.setColor(HUD_BAR_BG);
-            g.fillRoundRect(pBarX, pBarY, pBarW, pBarH, 4, 4);
-            g.setColor(borderAccent);
-            g.fillRoundRect(pBarX, pBarY, (int) Math.round(pBarW * bossRatio), pBarH, 4, 4);
-            g.setColor(HUD_BAR_BORDER);
-            g.drawRoundRect(pBarX, pBarY, pBarW, pBarH, 4, 4);
-            if (currentStage == 1) {
-                boolean bearAlive = false;
-                boolean pythonAlive = false;
-                for (Boss b : bosses) {
-                    if (b.isAlive()) {
-                        if (b.getType() == Boss.Type.BEAR) bearAlive = true;
-                        if (b.getType() == Boss.Type.GIANT_PYTHON) pythonAlive = true;
-                    }
-                }
-
-                // Dòng Boss 1: Gấu Bạch Mao
-                String b1Str;
-                Color b1Col;
-                if (bearDefeated) {
-                    b1Str = "✓ [Bạch Mao Hùng]: ĐÃ HẠ GỤC";
-                    b1Col = new Color(74, 222, 128);
-                } else if (bearAlive) {
-                    b1Str = "⚔ [Bạch Mao Hùng]: GIAO TRANH!";
-                    b1Col = new Color(239, 68, 68);
-                } else {
-                    b1Str = "○ [Bạch Mao Hùng]: (Chờ Lv.2)";
-                    b1Col = new Color(148, 163, 184);
-                }
-                drawOutlinedPixelString(g, b1Str, bx + 8, by + 27, b1Col, HUD_TEXT_OUTLINE, FONT_PIXEL_SMALL, FONT_SMALL_BOLD);
-
-                // Dòng Boss 2: Cự Trăn
-                String b2Str;
-                Color b2Col;
-                if (pythonDefeated) {
-                    b2Str = "✓ [Thái Cổ Cự Trăn]: ĐÃ HẠ GỤC";
-                    b2Col = new Color(74, 222, 128);
-                } else if (pythonAlive) {
-                    b2Str = "⚔ [Thái Cổ Cự Trăn]: GIAO TRANH!";
-                    b2Col = new Color(239, 68, 68);
-                } else {
-                    b2Str = "○ [Thái Cổ Cự Trăn]: (Chờ Lv.3)";
-                    b2Col = new Color(148, 163, 184);
-                }
-                drawOutlinedPixelString(g, b2Str, bx + 8, by + 41, b2Col, HUD_TEXT_OUTLINE, FONT_PIXEL_SMALL, FONT_SMALL_BOLD);
-
-            } else if (currentStage == 2) {
-                boolean octopusAlive = false;
-                boolean swampKingAlive = false;
-                for (Boss b : bosses) {
-                    if (b.isAlive()) {
-                        if (b.getType() == Boss.Type.OCTOPUS) octopusAlive = true;
-                        if (b.getType() == Boss.Type.SWAMP_KING) swampKingAlive = true;
-                    }
-                }
-
-                // Dòng Boss 1: Bạch Tuộc Cự Đại
-                String oStr;
-                Color oCol;
-                if (octopusDefeated) {
-                    oStr = "✓ [Bạch Tuộc]: ĐÃ HẠ GỤC";
-                    oCol = new Color(74, 222, 128);
-                } else if (octopusAlive) {
-                    oStr = "⚔ [Bạch Tuộc]: GIAO TRANH!";
-                    oCol = new Color(239, 68, 68);
-                } else {
-                    oStr = "○ [Bạch Tuộc]: (Chờ Lv.2)";
-                    oCol = new Color(148, 163, 184);
-                }
-                drawOutlinedPixelString(g, oStr, bx + 8, by + 27, oCol, HUD_TEXT_OUTLINE, FONT_PIXEL_SMALL, FONT_SMALL_BOLD);
-
-                // Dòng Boss 2: Hải Long Cự Thần
-                String sStr;
-                Color sCol;
-                if (swampKingDefeated) {
-                    sStr = "✓ [Hải Long]: ĐÃ HẠ GỤC";
-                    sCol = new Color(74, 222, 128);
-                } else if (swampKingAlive) {
-                    sStr = "⚔ [Hải Long]: GIAO TRANH!";
-                    sCol = new Color(239, 68, 68);
-                } else {
-                    sStr = "○ [Hải Long]: (Chờ Lv.3)";
-                    sCol = new Color(148, 163, 184);
-                }
-                drawOutlinedPixelString(g, sStr, bx + 8, by + 41, sCol, HUD_TEXT_OUTLINE, FONT_PIXEL_SMALL, FONT_SMALL_BOLD);
-            }
-        }
-
-        // ==========================================
-        // MÀN HÌNH VICTORY (CHIẾN THẮNG)
-        // ==========================================
-        public int getHoveredVictoryButton(int viewW, int viewH, Point mousePos) {
-            if (mousePos == null) return 0;
-            int btnW = 160;
-            int btnH = 44;
-            int gap = 16;
-            int totalW = btnW * 3 + gap * 2;
-            int startX = (viewW - totalW) / 2;
-            int startY = viewH / 2 + 130;
-
-            for (int i = 0; i < 3; i++) {
-                Rectangle r = new Rectangle(startX + i * (btnW + gap), startY, btnW, btnH);
-                if (r.contains(mousePos)) {
-                    return i + 1; // 1: Chơi lại, 2: Chọn màn khác, 3: Menu chính
-                }
-            }
-            return 0;
-        }
-
-        public void renderVictoryScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
-        double playTime, int score, int level, int kills, double animTime) {
-            renderVictoryScreen(g, viewW, viewH, mousePos, playTime, score, level, kills, animTime, 1);
-        }
-
-        public void renderVictoryScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
-        double playTime, int score, int level, int kills, double animTime, int stageId) {
-            // Phủ mờ toàn màn hình bằng tông vàng kim sang trọng
-            g.setColor(new Color(10, 20, 15, 230));
-            g.fillRect(0, 0, viewW, viewH);
-
-            // Hiệu ứng pháo hoa tia sáng chiến thắng
-            for (int i = 0; i < 36; i++) {
-                double angle = (i * Math.PI * 2.0 / 36) + animTime * 0.5;
-                double dist = 140 + Math.sin(animTime * 3.0 + i) * 60;
-                int px = (int)(viewW / 2 + Math.cos(angle) * dist);
-                int py = (int)(viewH / 2 - 80 + Math.sin(angle) * dist);
-                g.setColor(new Color(250, 204, 21, 140));
-                g.fillOval(px - 3, py - 3, 6, 6);
-            }
-
-            // KHUNG THÔNG BÁO CHIẾN THẮNG
-            int boxW = 540;
-            int boxH = 410;
-            int bx = (viewW - boxW) / 2;
-            int by = (viewH - boxH) / 2 - 20;
-
-            // Nền hộp vinh quang
-            g.setColor(new Color(15, 23, 42, 245));
-            g.fillRoundRect(bx, by, boxW, boxH, 18, 18);
-            g.setColor(new Color(250, 204, 21));
-            g.setStroke(new BasicStroke(3.0f));
-            g.drawRoundRect(bx, by, boxW, boxH, 18, 18);
-
-            // Tiêu đề Hoàng Kim
-            g.setFont(FONT_TITLE_LARGE);
-            String vicStr = "★ VICTORY ★";
-            int vw = g.getFontMetrics().stringWidth(vicStr);
-            g.setColor(new Color(250, 204, 21));
-            g.drawString(vicStr, (viewW - vw) / 2, by + 55);
-
-            g.setFont(FONT_TITLE_SECTION);
-            String sub = (stageId == 2) ? "BÁ CHỦ MÀN 2: ĐẠI DƯƠNG XANH THẲM!" : "BÁ CHỦ MÀN 1: THẢO NGUYÊN BÁT NGÁT!";
-            int sw = g.getFontMetrics().stringWidth(sub);
-            g.setColor(new Color(74, 222, 128));
-            g.drawString(sub, (viewW - sw) / 2, by + 90);
-
-            g.setFont(FONT_BODY);
-            String sub2 = (stageId == 2)
-                    ? "Đã chinh phục 2 Siêu Boss (Bạch Tuộc Cự Đại & Hải Long Cự Thần)!"
-                    : "Đã quét sạch toàn bộ Siêu Boss (Bạch Mao Hùng & Cự Trăn)";
-            int s2w = g.getFontMetrics().stringWidth(sub2);
-            g.setColor(new Color(203, 213, 225));
-            g.drawString(sub2, (viewW - s2w) / 2, by + 115);
-
-            // Đường gạch ngang
-            g.setColor(new Color(51, 65, 85));
-            g.drawLine(bx + 25, by + 130, bx + boxW - 25, by + 130);
-
-            // BẢNG THỐNG KÊ CHIẾN TÍCH
-            int statY = by + 162;
-            int col1 = bx + 45;
-            int col2 = bx + 300;
-
-            int minutes = (int)(playTime / 60);
-            int seconds = (int)(playTime % 60);
-            String timeStr = String.format("%02d:%02d", minutes, seconds);
-
-            drawStatRow(g, col1, statY, "• Thời Gian Vượt Màn:", timeStr, new Color(56, 189, 248));
-            drawStatRow(g, col2, statY, "★ Tổng Điểm Ghi Được:", score + " PTS", new Color(250, 204, 21));
-
-            statY += 46;
-            drawStatRow(g, col1, statY, "• Cấp Tiến Hóa Đạt:", "Cấp " + level, new Color(74, 222, 128));
-            drawStatRow(g, col2, statY, "• Số Kẻ Địch Đã Diệt:", kills + " Kẻ Địch", new Color(244, 63, 94));
-
-            statY += 46;
-            if (stageId == 2) {
-                drawStatRow(g, col1, statY, "• Boss 1: Bạch Tuộc Cự Đại", "ĐÃ HẠ GỤC ✓", new Color(74, 222, 128));
-                drawStatRow(g, col2, statY, "• Boss 2: Hải Long Cự Thần", "ĐÃ HẠ GỤC ✓", new Color(74, 222, 128));
-            } else {
-                drawStatRow(g, col1, statY, "• Boss 1: Bạch Mao Hùng", "ĐÃ HẠ GỤC ✓", new Color(74, 222, 128));
-                drawStatRow(g, col2, statY, "• Boss 2: Thái Cổ Cự Trăn", "ĐÃ HẠ GỤC ✓", new Color(74, 222, 128));
-            }
-
-            // 3 NÚT TƯƠNG TÁC
-            int hovered = getHoveredVictoryButton(viewW, viewH, mousePos);
-            int btnW = 160;
-            int btnH = 44;
-            int gap = 16;
-            int totalW = btnW * 3 + gap * 2;
-            int startX = (viewW - totalW) / 2;
-            int startY = viewH / 2 + 130;
-
-            String replayStr = (stageId == 2) ? "▶  CHƠI LẠI MÀN 2" : "▶  CHƠI LẠI MÀN 1";
-            drawActionButton(g, startX, startY, btnW, btnH, replayStr, new Color(34, 197, 94), hovered == 1);
-            drawActionButton(g, startX + btnW + gap, startY, btnW, btnH, "✦  CHỌN MÀN KHÁC", new Color(56, 189, 248), hovered == 2);
-            drawActionButton(g, startX + (btnW + gap) * 2, startY, btnW, btnH, "◀  MENU CHÍNH", new Color(250, 204, 21), hovered == 3);
-        }
-
-        // ==========================================
-        // MÀN HÌNH DEFEAT (THẤT BẠI)
-        // ==========================================
-        public int getHoveredDefeatButton(int viewW, int viewH, Point mousePos) {
-            if (mousePos == null) return 0;
-            int btnW = 160;
-            int btnH = 44;
-            int gap = 16;
-            int totalW = btnW * 3 + gap * 2;
-            int startX = (viewW - totalW) / 2;
-            int startY = viewH / 2 + 130;
-
-            for (int i = 0; i < 3; i++) {
-                Rectangle r = new Rectangle(startX + i * (btnW + gap), startY, btnW, btnH);
-                if (r.contains(mousePos)) {
-                    return i + 1; // 1: Thử lại, 2: Chọn màn khác, 3: Menu chính
-                }
-            }
-            return 0;
-        }
-
-        public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
-        double playTime, int score, int level, boolean bearDefeated, boolean pythonDefeated, double animTime) {
-            renderDefeatScreen(g, viewW, viewH, mousePos, playTime, score, level, bearDefeated, pythonDefeated, false, false, animTime, 1);
-        }
-
-        public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
-        double playTime, int score, int level, boolean bearDefeated, boolean pythonDefeated,
-        boolean swampKingDefeated, double animTime, int stageId) {
-            renderDefeatScreen(g, viewW, viewH, mousePos, playTime, score, level, bearDefeated, pythonDefeated, false, swampKingDefeated, animTime, stageId);
-        }
-
-        public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
-        double playTime, int score, int level, boolean bearDefeated, boolean pythonDefeated,
-        boolean octopusDefeated, boolean swampKingDefeated, double animTime, int stageId) {
-            // Phủ mờ nền tông đỏ thẫm bi tráng
-            g.setColor(new Color(25, 10, 10, 235));
-            g.fillRect(0, 0, viewW, viewH);
-
-            // KHUNG THÔNG BÁO TỬ TRẬN
-            int boxW = 540;
-            int boxH = 410;
-            int bx = (viewW - boxW) / 2;
-            int by = (viewH - boxH) / 2 - 20;
-
-            g.setColor(new Color(20, 15, 20, 245));
-            g.fillRoundRect(bx, by, boxW, boxH, 18, 18);
-            g.setColor(new Color(220, 38, 38));
-            g.setStroke(new BasicStroke(3.0f));
-            g.drawRoundRect(bx, by, boxW, boxH, 18, 18);
-
-            // Tiêu đề Đỏ Máu
-            g.setFont(FONT_TITLE_LARGE);
-            String defStr = "☠ DEFEAT ☠";
-            int dw = g.getFontMetrics().stringWidth(defStr);
-            g.setColor(new Color(239, 68, 68));
-            g.drawString(defStr, (viewW - dw) / 2, by + 55);
-
-            g.setFont(FONT_TITLE_SECTION);
-            String sub = (stageId == 2) ? "BẠN ĐÃ BỊ CHÌM VÀO ĐÁY ĐẠI DƯƠNG!" : "BẠN ĐÃ TỬ TRẬN TRÊN THẢO NGUYÊN!";
-            int sw = g.getFontMetrics().stringWidth(sub);
-            g.setColor(new Color(248, 113, 113));
-            g.drawString(sub, (viewW - sw) / 2, by + 90);
-
-            g.setFont(FONT_BODY);
-            String sub2 = (stageId == 2)
-                    ? "Vực thẳm biển sâu luôn chứa đựng hiểm nguy - Hãy thử lại và phục thù!"
-                    : "Sinh tồn hoang dã luôn tiềm ẩn rủi ro - Hãy thử lại và phục thù!";
-            int s2w = g.getFontMetrics().stringWidth(sub2);
-            g.setColor(new Color(203, 213, 225));
-            g.drawString(sub2, (viewW - s2w) / 2, by + 115);
-
-            // Đường gạch ngang
-            g.setColor(new Color(51, 65, 85));
-            g.drawLine(bx + 25, by + 130, bx + boxW - 25, by + 130);
-
-            // BẢNG THỐNG KÊ TIẾN TRÌNH
-            int statY = by + 162;
-            int col1 = bx + 45;
-            int col2 = bx + 300;
-
-            int minutes = (int)(playTime / 60);
-            int seconds = (int)(playTime % 60);
-            String timeStr = String.format("%02d:%02d", minutes, seconds);
-
-            drawStatRow(g, col1, statY, "• Thời Gian Sống Sót:", timeStr, new Color(56, 189, 248));
-            drawStatRow(g, col2, statY, "★ Điểm Số Đạt Được:", score + " PTS", new Color(250, 204, 21));
-
-            statY += 46;
-            drawStatRow(g, col1, statY, "• Cấp Tiến Hóa Cuối:", "Cấp " + level, new Color(74, 222, 128));
-
-            if (stageId == 2) {
-                int bossCount = (octopusDefeated ? 1 : 0) + (swampKingDefeated ? 1 : 0);
-                drawStatRow(g, col2, statY, "• Tiến Độ Diệt Boss:", bossCount + " / 2 Boss", new Color(248, 113, 113));
-                statY += 46;
-                drawStatRow(g, col1, statY, "• Bạch Tuộc Cự Đại:", octopusDefeated ? "ĐÃ DIỆT ✓" : "CHƯA HẠ ✕",
-                        octopusDefeated ? new Color(74, 222, 128) : new Color(239, 68, 68));
-                drawStatRow(g, col2, statY, "• Hải Long Cự Thần:", swampKingDefeated ? "ĐÃ DIỆT ✓" : "CHƯA HẠ ✕",
-                        swampKingDefeated ? new Color(74, 222, 128) : new Color(239, 68, 68));
-            } else {
-                int bossCount = (bearDefeated ? 1 : 0) + (pythonDefeated ? 1 : 0);
-                drawStatRow(g, col2, statY, "• Tiến Độ Diệt Boss:", bossCount + " / 2 Boss", new Color(248, 113, 113));
-                statY += 46;
-                drawStatRow(g, col1, statY, "• Bạch Mao Hùng:", bearDefeated ? "ĐÃ DIỆT ✓" : "CHƯA HẠ ✕", bearDefeated ? new Color(74, 222, 128) : new Color(239, 68, 68));
-                drawStatRow(g, col2, statY, "• Thái Cổ Cự Trăn:", pythonDefeated ? "ĐÃ DIỆT ✓" : "CHƯA HẠ ✕", pythonDefeated ? new Color(74, 222, 128) : new Color(239, 68, 68));
-            }
-
-            // 3 NÚT TƯƠNG TÁC
-            int hovered = getHoveredDefeatButton(viewW, viewH, mousePos);
-            int btnW = 160;
-            int btnH = 44;
-            int gap = 16;
-            int totalW = btnW * 3 + gap * 2;
-            int startX = (viewW - totalW) / 2;
-            int startY = viewH / 2 + 130;
-
-            String retryStr = (stageId == 2) ? "▶  THỬ LẠI MÀN 2" : "▶  THỬ LẠI MÀN 1";
-            drawActionButton(g, startX, startY, btnW, btnH, retryStr, new Color(239, 68, 68), hovered == 1);
-            drawActionButton(g, startX + btnW + gap, startY, btnW, btnH, "✦  CHỌN MÀN KHÁC", new Color(56, 189, 248), hovered == 2);
-            drawActionButton(g, startX + (btnW + gap) * 2, startY, btnW, btnH, "◀  MENU CHÍNH", new Color(250, 204, 21), hovered == 3);
-        }
-
-        private void drawStatRow(Graphics2D g, int x, int y, String label, String value, Color valColor) {
-            g.setFont(FONT_BODY);
-            g.setColor(new Color(148, 163, 184));
-            g.drawString(label, x, y);
-
-            g.setFont(FONT_TITLE_CARD);
-            g.setColor(valColor);
-            g.drawString(value, x, y + 18);
-        }
-
-        private void drawActionButton(Graphics2D g, int x, int y, int w, int h, String text, Color accent, boolean hovered) {
-            int drawY = hovered ? y - 3 : y;
-
-            g.setColor(new Color(0, 0, 0, hovered ? 180 : 120));
-            g.fillRoundRect(x + 2, drawY + 4, w, h, 10, 10);
-
-            g.setColor(hovered ? new Color(30, 41, 59) : new Color(15, 23, 42));
-            g.fillRoundRect(x, drawY, w, h, 10, 10);
-
-            g.setColor(hovered ? accent : new Color(71, 85, 105));
-            g.setStroke(new BasicStroke(hovered ? 2.5f : 1.5f));
-            g.drawRoundRect(x, drawY, w, h, 10, 10);
-
-            g.setFont(FONT_BUTTON);
-            g.setColor(hovered ? Color.WHITE : new Color(226, 232, 240));
-            int tw = g.getFontMetrics().stringWidth(text);
-            g.drawString(text, x + (w - tw) / 2, drawY + h / 2 + 5);
-        }
-
-        // ==========================================
-        // MENU TẠM DỪNG (PAUSE MENU MODAL)
-        // ==========================================
-        public static final int PAUSE_BTN_RESUME = 1;
-        public static final int PAUSE_BTN_RESTART = 2;
-        public static final int PAUSE_BTN_CHANGE_MAP = 3;
-        public static final int PAUSE_BTN_EXIT = 4;
-
-        public int getHoveredPauseButton(int viewW, int viewH, Point mousePos) {
-            if (mousePos == null) return 0;
-            int boxW = 460;
-            int boxH = 430;
-            int bx = (viewW - boxW) / 2;
-            int by = (viewH - boxH) / 2;
-
-            int btnW = 380;
-            int btnH = 48;
-            int gap = 14;
-            int btnX = bx + (boxW - btnW) / 2;
-            int startY = by + 120;
-
-            for (int i = 0; i < 4; i++) {
-                Rectangle r = new Rectangle(btnX, startY + i * (btnH + gap), btnW, btnH);
-                if (r.contains(mousePos)) {
-                    return i + 1; // 1: Resume, 2: Restart, 3: Change Map, 4: Exit
-                }
-            }
-            return 0;
-        }
-
-        public void renderPauseMenu(Graphics2D g, int viewW, int viewH, Point mousePos,
-        int selectedIndex, int currentStage, double playTime, int score, int level) {
-            // 1. Phủ màn đen mờ toàn màn hình
-            g.setColor(new Color(8, 12, 22, 215));
-            g.fillRect(0, 0, viewW, viewH);
-
-            // 2. Kích thước hộp hội thoại
-            int boxW = 460;
-            int boxH = 430;
-            int bx = (viewW - boxW) / 2;
-            int by = (viewH - boxH) / 2;
-
-            // Đổ bóng hộp
-            g.setColor(new Color(0, 0, 0, 210));
-            g.fillRoundRect(bx + 4, by + 8, boxW, boxH, 18, 18);
-
-            // Nền hộp Modal
-            g.setColor(new Color(15, 23, 42, 250));
-            g.fillRoundRect(bx, by, boxW, boxH, 18, 18);
-
-            // Viền phát sáng theo màn
-            Color themeColor = (currentStage == 2) ? new Color(56, 189, 248) : new Color(74, 222, 128);
-            g.setColor(themeColor);
-            g.setStroke(new BasicStroke(2.5f));
-            g.drawRoundRect(bx, by, boxW, boxH, 18, 18);
-
-            // 3. Tiêu đề: Vẽ biểu tượng pause bằng hai vạch pixel vàng kim sắc nét
-            g.setFont(FONT_TITLE_MODAL);
-            String title = "TRÒ CHƠI TẠM DỪNG";
-            int tw = g.getFontMetrics().stringWidth(title);
-            int titleTotalW = tw + 26;
-            int titleStartX = bx + (boxW - titleTotalW) / 2;
-
-            // Biểu tượng pause pixel-art 2 thanh dọc
-            g.setColor(new Color(250, 204, 21));
-            g.fillRect(titleStartX, by + 24, 6, 18);
-            g.fillRect(titleStartX + 9, by + 24, 6, 18);
-
-            // Chữ tiêu đề
-            g.drawString(title, titleStartX + 26, by + 40);
-
-            // Huy hiệu Màn chơi hiện tại
-            String stageName = (currentStage == 2)
-                    ? "[ MÀN 2: ĐẠI DƯƠNG XANH THẲM ]"
-                    : "[ MÀN 1: THẢO NGUYÊN BÁT NGÁT ]";
-            g.setFont(FONT_HUD_BOLD);
-            int snw = g.getFontMetrics().stringWidth(stageName);
-            g.setColor(themeColor);
-            g.drawString(stageName, bx + (boxW - snw) / 2, by + 64);
-
-            // Dòng thông số ván chơi (Thời gian, Điểm, Cấp)
-            int minutes = (int)(playTime / 60);
-            int seconds = (int)(playTime % 60);
-            String stats = String.format("THỜI GIAN: %02d:%02d  |  ĐIỂM: %d PTS  |  CẤP: %d", minutes, seconds, score, level);
-            g.setFont(FONT_BODY);
-            int stw = g.getFontMetrics().stringWidth(stats);
-            g.setColor(new Color(148, 163, 184));
-            g.drawString(stats, bx + (boxW - stw) / 2, by + 88);
-
-            // Đường gạch ngang phân cách
-            g.setColor(new Color(51, 65, 85));
-            g.drawLine(bx + 24, by + 104, bx + boxW - 24, by + 104);
-
-            // 4. Bốn nút tương tác
-            int mouseHovered = getHoveredPauseButton(viewW, viewH, mousePos);
-            int btnW = 380;
-            int btnH = 48;
-            int gap = 14;
-            int btnX = bx + (boxW - btnW) / 2;
-            int startY = by + 120;
-
-            // Button 1: TIẾP TỤC
-            boolean act1 = (mouseHovered == PAUSE_BTN_RESUME) || (mouseHovered == 0 && selectedIndex == 0);
-            drawPauseButton(g, btnX, startY, btnW, btnH,
-                    "TIẾP TỤC TRẬN ĐẤU", "ESC / P",
-                    new Color(34, 197, 94), act1);
-
-            // Button 2: CHƠI LẠI
-            boolean act2 = (mouseHovered == PAUSE_BTN_RESTART) || (mouseHovered == 0 && selectedIndex == 1);
-            drawPauseButton(g, btnX, startY + (btnH + gap), btnW, btnH,
-                    "CHƠI LẠI MÀN NÀY", "R",
-                    new Color(245, 158, 11), act2);
-
-            // Button 3: ĐỔI MÀN CHƠI (MAP)
-            boolean act3 = (mouseHovered == PAUSE_BTN_CHANGE_MAP) || (mouseHovered == 0 && selectedIndex == 2);
-            drawPauseButton(g, btnX, startY + (btnH + gap) * 2, btnW, btnH,
-                    "ĐỔI MÀN CHƠI (MAP)", "M",
-                    new Color(56, 189, 248), act3);
-
-            // Button 4: THOÁT RA MENU CHÍNH
-            boolean act4 = (mouseHovered == PAUSE_BTN_EXIT) || (mouseHovered == 0 && selectedIndex == 3);
-            drawPauseButton(g, btnX, startY + (btnH + gap) * 3, btnW, btnH,
-                    "THOÁT RA MENU CHÍNH", "Q",
-                    new Color(244, 63, 94), act4);
-
-            // 5. Gợi ý điều khiển ở đáy hộp
-            g.setFont(FONT_SMALL_REGULAR);
-            g.setColor(new Color(100, 116, 139));
-            String tip = "Click chuột hoặc dùng phím Lên / Xuống (W / S) + [ENTER] để chọn";
-            int tipW = g.getFontMetrics().stringWidth(tip);
-            g.drawString(tip, bx + (boxW - tipW) / 2, by + boxH - 18);
-        }
-
-        private void drawPauseButton(Graphics2D g, int x, int y, int w, int h,
-        String label, String hotkey, Color accent, boolean isActive) {
-            int drawY = isActive ? y - 2 : y;
-
-            // Đổ bóng nút
-            g.setColor(new Color(0, 0, 0, isActive ? 190 : 130));
-            g.fillRoundRect(x + 2, drawY + 5, w, h, 10, 10);
-
-            // Nền nút
-            g.setColor(isActive ? new Color(30, 41, 59, 252) : new Color(15, 23, 42, 235));
-            g.fillRoundRect(x, drawY, w, h, 10, 10);
-
-            // Viền nút
-            g.setColor(isActive ? accent : new Color(71, 85, 105));
-            g.setStroke(new BasicStroke(isActive ? 2.5f : 1.2f));
-            g.drawRoundRect(x, drawY, w, h, 10, 10);
-
-            // Chấm tròn hoặc icon mũi tên bên trái
-            if (isActive) {
-                g.setColor(accent);
-                g.fillPolygon(
-                        new int[]{x + 14, x + 23, x + 14},
-                        new int[]{drawY + h / 2 - 6, drawY + h / 2, drawY + h / 2 + 6},
-                        3
-                );
-            } else {
-                g.setColor(new Color(100, 116, 139));
-                g.fillOval(x + 15, drawY + h / 2 - 4, 8, 8);
-            }
-
-            // Nhãn chính
-            g.setFont(FONT_BUTTON);
-            g.setColor(isActive ? Color.WHITE : new Color(226, 232, 240));
-            g.drawString(label, x + 32, drawY + h / 2 + 5);
-
-            // Huy hiệu phím tắt bên phải
-            if (hotkey != null && !hotkey.isEmpty()) {
-                g.setFont(FONT_BADGE);
-                int hkw = g.getFontMetrics().stringWidth(hotkey);
-                int badgeW = hkw + 14;
-                int badgeH = 22;
-                int badgeX = x + w - badgeW - 12;
-                int badgeY = drawY + (h - badgeH) / 2;
-
-                g.setColor(isActive ? accent : new Color(51, 65, 85));
-                g.fillRoundRect(badgeX, badgeY, badgeW, badgeH, 6, 6);
-                g.setColor(isActive ? Color.BLACK : new Color(203, 213, 225));
-                int thw = g.getFontMetrics().stringWidth(hotkey);
-                g.drawString(hotkey, badgeX + (badgeW - thw) / 2, badgeY + 15);
-            }
-        }
-
-        // =========================================================================
-        // ĐÀN CÁ NHỎ HẬU CẢNH BIỂN SÂU (MAP 2 AMBIENT FISH SCHOOLS)
-        // 3 Đàn cá nhỏ bơi theo đội hình, bóng mờ (alpha ~0.20), không va chạm, 0 GC
+    public boolean isHoveredHowToPlayClose(int viewW, int viewH, Point mousePos) {
+        return MenuRenderer.isHoveredHowToPlayClose(viewW, viewH, mousePos);
+    }
+    public void renderHowToPlayModal(Graphics2D g, int viewW, int viewH, Point mousePos) {
+        MenuRenderer.renderHowToPlayModal(g, viewW, viewH, mousePos);
+    }
+    public void renderStage1ObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
+                                          boolean bearDefeated, boolean pythonDefeated,
+                                          java.util.List<Boss> bosses, int playerLevel) {
+        MenuRenderer.renderStage1ObjectivesHUD(g, viewW, viewH, currentStage, bearDefeated, pythonDefeated, bosses, playerLevel);
+    }
+    public void renderStageObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
+                                         boolean bearDefeated, boolean pythonDefeated, boolean swampKingDefeated,
+                                         java.util.List<Boss> bosses, int playerLevel) {
+        MenuRenderer.renderStageObjectivesHUD(g, viewW, viewH, currentStage, bearDefeated, pythonDefeated, swampKingDefeated, bosses, playerLevel);
+    }
+    public void renderStageObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
+                                         boolean bearDefeated, boolean pythonDefeated,
+                                         boolean octopusDefeated, boolean swampKingDefeated,
+                                         java.util.List<Boss> bosses, int playerLevel) {
+        MenuRenderer.renderStageObjectivesHUD(g, viewW, viewH, currentStage, bearDefeated, pythonDefeated, octopusDefeated, swampKingDefeated, bosses, playerLevel);
+    }
+    public void renderStageObjectivesHUD(Graphics2D g, int viewW, int viewH, int currentStage,
+                                         java.util.Set<Boss.Type> defeatedBosses,
+                                         java.util.List<Boss> bosses, int playerLevel) {
+        MenuRenderer.renderStageObjectivesHUD(g, viewW, viewH, currentStage, defeatedBosses, bosses, playerLevel);
+    }
+    public int getHoveredVictoryButton(int viewW, int viewH, Point mousePos) {
+        return MenuRenderer.getHoveredVictoryButton(viewW, viewH, mousePos);
+    }
+    public void renderVictoryScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                    double playTime, int score, int level, int kills, double animTime) {
+        MenuRenderer.renderVictoryScreen(g, viewW, viewH, mousePos, playTime, score, level, kills, animTime);
+    }
+    public void renderVictoryScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                    double playTime, int score, int level, int kills, double animTime, int stageId) {
+        MenuRenderer.renderVictoryScreen(g, viewW, viewH, mousePos, playTime, score, level, kills, animTime, stageId);
+    }
+    public int getHoveredDefeatButton(int viewW, int viewH, Point mousePos) {
+        return MenuRenderer.getHoveredDefeatButton(viewW, viewH, mousePos);
+    }
+    public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                   double playTime, int score, int level,
+                                   boolean bearDefeated, boolean pythonDefeated, double animTime) {
+        MenuRenderer.renderDefeatScreen(g, viewW, viewH, mousePos, playTime, score, level, bearDefeated, pythonDefeated, animTime);
+    }
+    public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                   double playTime, int score, int level,
+                                   boolean bearDefeated, boolean pythonDefeated,
+                                   boolean swampKingDefeated, double animTime, int stageId) {
+        MenuRenderer.renderDefeatScreen(g, viewW, viewH, mousePos, playTime, score, level, bearDefeated, pythonDefeated, swampKingDefeated, animTime, stageId);
+    }
+    public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                   double playTime, int score, int level,
+                                   boolean bearDefeated, boolean pythonDefeated,
+                                   boolean octopusDefeated, boolean swampKingDefeated, double animTime, int stageId) {
+        MenuRenderer.renderDefeatScreen(g, viewW, viewH, mousePos, playTime, score, level, bearDefeated, pythonDefeated, octopusDefeated, swampKingDefeated, animTime, stageId);
+    }
+    public void renderDefeatScreen(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                   double playTime, int score, int level,
+                                   java.util.Set<Boss.Type> defeatedBosses, double animTime, int stageId) {
+        MenuRenderer.renderDefeatScreen(g, viewW, viewH, mousePos, playTime, score, level, defeatedBosses, animTime, stageId);
+    }
+    public int getHoveredPauseButton(int viewW, int viewH, Point mousePos) {
+        return MenuRenderer.getHoveredPauseButton(viewW, viewH, mousePos);
+    }
+    public void renderPauseMenu(Graphics2D g, int viewW, int viewH, Point mousePos,
+                                int selectedIndex, int currentStage, double playTime, int score, int level) {
+        MenuRenderer.renderPauseMenu(g, viewW, viewH, mousePos, selectedIndex, currentStage, playTime, score, level);
+    }
         // =========================================================================
         private void renderBackgroundFishSchools(Graphics2D g, int viewW, int viewH, double time) {
             Composite oldComp = g.getComposite();

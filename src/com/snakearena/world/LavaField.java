@@ -139,6 +139,7 @@ public final class LavaField {
         }
         if (Math.hypot(px - Config.Terrain.SPAWN_X, py - Config.Terrain.SPAWN_Y)
                 < Config.Terrain.LAVA_SPAWN_SAFE_RADIUS * 0.75) {
+            tryPlaceVolcanoShelter(px, py, localX, localY, chunkSize, worldNoise, rng, props);
             return;
         }
         if (getLavaPotential(px, py, worldNoise) > -0.14) return;
@@ -146,7 +147,8 @@ public final class LavaField {
         double roll = rng.nextFloat();
         if (roll < Config.Terrain.VOLCANIC_ROCK_DENSITY * 4.5) {
             for (WorldProp ep : props) {
-                if (Math.hypot(ep.getX() - px, ep.getY() - py) < 96.0) {
+                double minDist = (ep.getType() == WorldProp.Type.VOLCANO_SHELTER) ? 115.0 : 96.0;
+                if (Math.hypot(ep.getX() - px, ep.getY() - py) < minDist) {
                     return;
                 }
             }
@@ -155,6 +157,74 @@ public final class LavaField {
             int rH = 50 + rVar * 5;
             props.add(new WorldProp(WorldProp.Type.VOLCANIC_ROCK, px, py,
                     Config.Terrain.PROP_VOLCANIC_ROCK_RADIUS, rW, rH, rVar));
+        } else {
+            tryPlaceVolcanoShelter(px, py, localX, localY, chunkSize, worldNoise, rng, props);
+        }
+    }
+
+    /**
+     * Sinh nơi ẩn nấp & hồi máu (+4 HP/s, +25 MP/s) cho Map 3 (Ốc đảo tinh thể / Rêu ngọc bích)
+     * trên nền đá bazan an toàn, cách xa dung nham và đá chắn.
+     */
+    public static void tryPlaceVolcanoShelter(
+            double px, double py, double localX, double localY, int chunkSize,
+            FastNoise worldNoise, FastNoise.Mulberry32 rng,
+            List<WorldProp> props) {
+        if (localX < 48.0 || localX > chunkSize - 48.0 || localY < 48.0 || localY > chunkSize - 48.0) {
+            return;
+        }
+        if (Math.hypot(px - Config.Terrain.SPAWN_X, py - Config.Terrain.SPAWN_Y) < 150.0) {
+            return;
+        }
+        // Chỉ sinh ở vùng đất an toàn cách xa mép dung nham
+        if (getLavaPotential(px, py, worldNoise) > -0.22) return;
+        if (isLavaAt(px + 48.0, py, worldNoise) || isLavaAt(px - 48.0, py, worldNoise)
+                || isLavaAt(px, py + 48.0, worldNoise) || isLavaAt(px, py - 48.0, worldNoise)) {
+            return;
+        }
+
+        if (rng.nextFloat() < Config.CreatureBalance.VOLCANO_SHELTER_DENSITY) {
+            for (WorldProp ep : props) {
+                double minDist = (ep.getType() == WorldProp.Type.VOLCANO_SHELTER) ? 240.0 : 115.0;
+                if (Math.hypot(ep.getX() - px, ep.getY() - py) < minDist) {
+                    return;
+                }
+            }
+            int sVar = (int) (rng.nextFloat() * 3);
+            int sW = 166 + sVar * 12;
+            int sH = 148 + sVar * 10;
+            props.add(new WorldProp(WorldProp.Type.VOLCANO_SHELTER, px, py,
+                    Config.CreatureBalance.VOLCANO_SHELTER_RADIUS, sW, sH, sVar));
+        }
+    }
+
+    /**
+     * Sinh 0-2 mạch nứt phun nhiệt theo chu kỳ (ThermalVent) trên nền đá khô Map 3.
+     */
+    public static void populateThermalVents(
+            double worldX, double worldY, int chunkSize,
+            FastNoise worldNoise, FastNoise.Mulberry32 rng,
+            List<WorldProp> props, List<ThermalVent> outVents) {
+        for (int i = 0; i < 2; i++) {
+            if (rng.nextFloat() > 0.36) continue;
+            double vx = worldX + 56.0 + rng.nextFloat() * (chunkSize - 112.0);
+            double vy = worldY + 56.0 + rng.nextFloat() * (chunkSize - 112.0);
+            if (Math.hypot(vx - Config.Terrain.SPAWN_X, vy - Config.Terrain.SPAWN_Y) < 260.0) continue;
+            if (isLavaAt(vx, vy, worldNoise)) continue;
+            if (isLavaAt(vx + 36.0, vy, worldNoise) || isLavaAt(vx - 36.0, vy, worldNoise)
+                    || isLavaAt(vx, vy + 36.0, worldNoise) || isLavaAt(vx, vy - 36.0, worldNoise)) {
+                continue;
+            }
+            boolean blocked = false;
+            for (WorldProp p : props) {
+                if (Math.hypot(p.getX() - vx, p.getY() - vy) < 64.0) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (!blocked) {
+                outVents.add(new ThermalVent(vx, vy, rng.nextFloat() * 6.0));
+            }
         }
     }
 
