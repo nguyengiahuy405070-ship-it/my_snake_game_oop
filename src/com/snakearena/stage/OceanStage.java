@@ -8,6 +8,8 @@ import com.snakearena.entity.PoisonBolt;
 import com.snakearena.render.FloatingTextManager;
 import com.snakearena.render.OceanEcosystemRenderer;
 import com.snakearena.render.ParticleSystem;
+import com.snakearena.render.atmosphere.AtmosphereEffect;
+import com.snakearena.render.atmosphere.OceanAtmosphere;
 import com.snakearena.world.ChunkManager;
 import com.snakearena.world.MeteorManager;
 import java.awt.Color;
@@ -39,6 +41,7 @@ public class OceanStage extends Stage {
     @Override public Color getBackgroundColor() { return new Color(2, 132, 199); }
     @Override public Color getAccentColor() { return new Color(56, 189, 248); }
     @Override public boolean isWaterWorld() { return true; }
+    @Override public AtmosphereEffect createAtmosphere() { return new OceanAtmosphere(); }
     @Override public boolean hasCurrentZones() { return true; }
 
     @Override public int getInitialCrocodiles() { return 8; }

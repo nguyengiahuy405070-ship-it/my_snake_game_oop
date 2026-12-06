@@ -2,6 +2,8 @@ package com.snakearena.stage;
 
 import com.snakearena.core.Config;
 import com.snakearena.entity.Boss;
+import com.snakearena.render.atmosphere.AtmosphereEffect;
+import com.snakearena.render.atmosphere.ForestAtmosphere;
 import java.awt.Color;
 
 /** Màn 1: Thảo Nguyên / Rừng. */
@@ -26,6 +28,7 @@ public class ForestStage extends Stage {
     @Override public Color getBackgroundColor() { return new Color(47, 98, 62); }
     @Override public Color getAccentColor() { return new Color(250, 204, 21); }
     @Override public boolean isWaterWorld() { return false; }
+    @Override public AtmosphereEffect createAtmosphere() { return new ForestAtmosphere(); }
     @Override public boolean hasLakes() { return true; }
     @Override public boolean hasMeadowVegetation() { return true; }
     @Override public boolean hasCoverBushes() { return true; }

@@ -265,7 +265,23 @@ public class ParticleSystem {
             spawnPooled(wx, wy, vx, vy, col, life, size);
         }
     }
+    // === PHAN 3: HIEU UNG ===
+    private static final Color[] METEOR_COLORS = {
+            new Color(254, 240, 138), new Color(251, 146, 60), new Color(234, 88, 12),
+            new Color(185, 28, 28), new Color(68, 64, 60), new Color(41, 37, 36)
+    };
 
+    /** Vụ nổ thiên thạch (Map 3): lửa văng tròn + đá vụn tối màu. */
+    public void spawnMeteorImpact(double wx, double wy) {
+        for (int i = 0; i < 40; i++) {
+            double angle = Math.random() * Math.PI * 2;
+            double speed = 60.0 + Math.random() * 200.0;
+            Color col = METEOR_COLORS[(int) (Math.random() * METEOR_COLORS.length)];
+            int size = 3 + (int) (Math.random() * 5);
+            spawnPooled(wx, wy, Math.cos(angle) * speed, Math.sin(angle) * speed * 0.6,
+                    col, 0.45 + Math.random() * 0.5, size);
+        }
+    }
     public void clear() {
         particles.clear();
     }

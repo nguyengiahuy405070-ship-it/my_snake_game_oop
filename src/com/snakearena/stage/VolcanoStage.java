@@ -2,6 +2,8 @@ package com.snakearena.stage;
 
 import com.snakearena.core.Camera;
 import com.snakearena.entity.Boss;
+import com.snakearena.render.atmosphere.AtmosphereEffect;
+import com.snakearena.render.atmosphere.VolcanoAtmosphere;
 import com.snakearena.entity.Crocodile;
 import com.snakearena.entity.PlayerSnake;
 import com.snakearena.entity.PoisonBolt;
@@ -45,6 +47,7 @@ public class VolcanoStage extends Stage {
     @Override public Color getBackgroundColor() { return new Color(69, 26, 3); }
     @Override public Color getAccentColor() { return new Color(249, 115, 22); }
     @Override public boolean isWaterWorld() { return false; }
+    @Override public AtmosphereEffect createAtmosphere() { return new VolcanoAtmosphere(); }
     @Override public boolean hasLava() { return true; }
     @Override public boolean hasMeteors() { return true; }
     @Override public boolean hasVolcanoShelters() { return true; }
