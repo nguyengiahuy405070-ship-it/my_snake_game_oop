@@ -1,6 +1,8 @@
 package com.snakearena.test;
 
 import com.snakearena.entity.Boss;
+import com.snakearena.entity.Crocodile;
+import com.snakearena.entity.Prey;
 import com.snakearena.stage.Stage;
 import com.snakearena.stage.StageRegistry;
 import java.util.Arrays;
@@ -67,6 +69,23 @@ public class VerifyStageTest {
         check("forest thang khi ha du 2 boss", forest.isCleared(allForest));
         check("ocean khong thang bang boss rung", !ocean.isCleared(allForest));
         check("ocean thang khi ha du 2 boss", ocean.isCleared(allOcean));
+
+        // 5. Da hinh cho Man 3 (VolcanoStage): thien thach, sinh vat nui lua, mien nhiem dung nham, EXP x1.3
+        Stage volcano = StageRegistry.get(3);
+        check("volcano hasMeteors == true", volcano.hasMeteors());
+        check("forest hasMeteors == false", !forest.hasMeteors());
+        check("volcano hasAerialPredator == false", !volcano.hasAerialPredator());
+        check("forest hasAerialPredator == true", forest.hasAerialPredator());
+        check("volcano areNativeCreaturesLavaImmune == true", volcano.areNativeCreaturesLavaImmune());
+        check("volcano prey EXP multiplier >= 1.3", volcano.getPreyExpMultiplier() >= 1.3);
+        check("volcano predator species == MAGMA_SCORPION", volcano.getPredatorSpecies() == Crocodile.Species.MAGMA_SCORPION);
+        check("volcano predator khong boi duoi nuoc", !volcano.isPredatorAquatic());
+        check("volcano co bo cap lua ban dau > 0", volcano.getInitialCrocodiles() > 0);
+        Prey vPrey = volcano.createPrey(0, 0);
+        Crocodile vPred = volcano.createPredator(0, 0);
+        check("volcano prey mien nhiem dung nham", vPrey.isLavaImmune());
+        check("volcano prey EXP >= 4", vPrey.getEnergyValue() >= 4);
+        check("volcano predator mien nhiem dung nham", vPred.isLavaImmune());
 
         System.out.println("Dat: " + passed + "  |  Sai: " + failed);
         System.out.println(failed == 0 ? "TAT CA DAT" : "CO LOI - xem cac dong SAI o tren");

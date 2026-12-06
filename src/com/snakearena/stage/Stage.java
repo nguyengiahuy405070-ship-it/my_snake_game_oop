@@ -1,6 +1,8 @@
 package com.snakearena.stage;
 
 import com.snakearena.entity.Boss;
+import com.snakearena.entity.Crocodile;
+import com.snakearena.entity.Prey;
 import java.awt.Color;
 import java.util.Set;
 
@@ -82,7 +84,76 @@ public abstract class Stage {
         return false;
     }
 
+    /** true nếu màn có thiên thạch rơi theo chu kỳ (VolcanoStage). */
+    public boolean hasMeteors() {
+        return false;
+    }
+
+    /** true nếu màn có kẻ săn mồi trên không (Đại bàng / Hải âu). */
+    public boolean hasAerialPredator() {
+        return !hasMeteors();
+    }
+
+    /** true nếu sinh vật bản địa của màn miễn nhiễm sát thương dung nham. */
+    public boolean areNativeCreaturesLavaImmune() {
+        return false;
+    }
+
+    /** Hệ số nhân EXP con mồi của màn chơi. */
+    public double getPreyExpMultiplier() {
+        return 1.0;
+    }
+
     // ===== Sinh vật =====
+
+    /** Danh sách loài con mồi hợp lệ của màn chơi. */
+    public Prey.Type[] getPreyTypes() {
+        return new Prey.Type[] {
+            Prey.Type.MOUSE,
+            Prey.Type.FROG,
+            Prey.Type.BUTTERFLY,
+            Prey.Type.RABBIT
+        };
+    }
+
+    /** Tạo một con mồi phù hợp với sinh thái của màn tại tọa độ (x, y). */
+    public Prey createPrey(double x, double y) {
+        double roll = Math.random();
+        Prey.Type type;
+        int foodVal, energyVal;
+        double speed, fleeR;
+
+        if (roll < 0.35) {
+            type = Prey.Type.MOUSE; foodVal = 10; energyVal = 3; speed = 55.0; fleeR = 140.0;
+        } else if (roll < 0.65) {
+            type = Prey.Type.FROG; foodVal = 15; energyVal = 3; speed = 40.0; fleeR = 120.0;
+        } else if (roll < 0.85) {
+            type = Prey.Type.BUTTERFLY; foodVal = 12; energyVal = 3; speed = 45.0; fleeR = 100.0;
+        } else {
+            type = Prey.Type.RABBIT; foodVal = 20; energyVal = 4; speed = 75.0; fleeR = 180.0;
+        }
+
+        Prey prey = new Prey(x, y, type, foodVal, energyVal, speed, fleeR);
+        if (isWaterWorld()) {
+            prey.setWaterOnly(true);
+        }
+        return prey;
+    }
+
+    /** Loài quái săn mồi tầm trung đặc trưng của màn chơi. */
+    public Crocodile.Species getPredatorSpecies() {
+        return Crocodile.Species.SWAMP_CROCODILE;
+    }
+
+    /** true nếu quái săn mồi tầm trung spawn trong nước (Cá sấu); false nếu đi trên cạn/dung nham (Bọ cạp lửa). */
+    public boolean isPredatorAquatic() {
+        return true;
+    }
+
+    /** Tạo quái săn mồi tầm trung tại tọa độ (x, y). */
+    public Crocodile createPredator(double x, double y) {
+        return new Crocodile(x, y, getPredatorSpecies());
+    }
 
     /** Số cá sấu có mặt lúc bắt đầu màn. */
     public abstract int getInitialCrocodiles();

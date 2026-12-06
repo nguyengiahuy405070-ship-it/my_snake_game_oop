@@ -230,6 +230,42 @@ public class ParticleSystem {
         }
     }
 
+    /**
+     * Sinh chùm hạt lửa và tro tàn khi thiên thạch va chạm mặt đất.
+     */
+    public void spawnMeteorExplosion(double wx, double wy) {
+        Color[] fireColors = {
+            new Color(254, 240, 138), // #fef08a
+            new Color(251, 146, 60),  // #fb923c
+            new Color(249, 115, 22),  // #f97316
+            new Color(239, 68, 68),   // #ef4444
+            new Color(63, 63, 70)     // #3f3f46
+        };
+        for (int i = 0; i < 32; i++) {
+            double angle = Math.random() * Math.PI * 2.0;
+            double speed = 55.0 + Math.random() * 195.0;
+            Color col = fireColors[(int) (Math.random() * fireColors.length)];
+            int size = 3 + (int) (Math.random() * 4);
+            double life = 0.35 + Math.random() * 0.40;
+            spawnPooled(wx, wy, Math.cos(angle) * speed, Math.sin(angle) * speed, col, life, size);
+        }
+    }
+
+    /**
+     * Sinh 1-2 tàn lửa nhỏ bay lên từ hố cháy thiên thạch hoặc tinh linh lửa.
+     */
+    public void spawnMeteorEmber(double wx, double wy) {
+        int count = 1 + (int) (Math.random() * 2);
+        for (int i = 0; i < count; i++) {
+            double vx = (Math.random() - 0.5) * 26.0;
+            double vy = -18.0 - Math.random() * 26.0;
+            Color col = (Math.random() < 0.5) ? new Color(251, 146, 60) : new Color(250, 204, 21);
+            int size = 2 + (int) (Math.random() * 2);
+            double life = 0.30 + Math.random() * 0.25;
+            spawnPooled(wx, wy, vx, vy, col, life, size);
+        }
+    }
+
     public void clear() {
         particles.clear();
     }

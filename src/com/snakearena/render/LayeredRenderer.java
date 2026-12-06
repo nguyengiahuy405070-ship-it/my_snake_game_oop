@@ -7,6 +7,7 @@ import com.snakearena.world.Chunk;
 import com.snakearena.world.CoralManager;
 import com.snakearena.world.CoralReef;
 import com.snakearena.world.GrassPatch;
+import com.snakearena.world.MeteorManager;
 import com.snakearena.world.VegetationManager;
 import com.snakearena.world.WorldProp;
 import java.awt.*;
@@ -988,6 +989,18 @@ public class LayeredRenderer {
                                   Eagle eagle,
                                   List<PoisonBolt> poisonBolts,
                                   ParticleSystem particles, FloatingTextManager texts, double dt, int stageId) {
+        renderWorldLayers(g2d, viewW, viewH, camera, activeChunks, player, aiSnakes, bosses, preys,
+                crocodiles, eagle, poisonBolts, particles, texts, dt, stageId, null);
+    }
+
+    public void renderWorldLayers(Graphics2D g2d, int viewW, int viewH, Camera camera,
+                                  List<Chunk> activeChunks, PlayerSnake player,
+                                  List<AISnake> aiSnakes, List<Boss> bosses, List<Prey> preys,
+                                  List<Crocodile> crocodiles,
+                                  Eagle eagle,
+                                  List<PoisonBolt> poisonBolts,
+                                  ParticleSystem particles, FloatingTextManager texts, double dt, int stageId,
+                                  MeteorManager meteorManager) {
         // Cập nhật thời gian môi trường đồng bộ
         ambientTimer += dt;
         minimapRenderer.syncWorldContext(activeChunks, crocodiles, stageId);
@@ -1015,6 +1028,9 @@ public class LayeredRenderer {
         renderWaterSurfaceAndFoam(g2d, viewW, viewH, camera, activeChunks, ambientTimer, stageId);
         if (stage.hasLava()) {
             LavaRenderer.renderLavaPools(g2d, camera, activeChunks, ambientTimer);
+        }
+        if (stage.hasMeteors() && meteorManager != null) {
+            MeteorRenderer.renderGroundLayer(g2d, camera, meteorManager, ambientTimer);
         }
 
         // ==========================================
@@ -1067,6 +1083,9 @@ public class LayeredRenderer {
         // LỚP 5: CANOPY / AIR (Mây Parallax, Tia Độc, Bướm, Đại bàng, Hạt, Sương mù)
         // ==========================================
         renderAirLayer(g2d, viewW, viewH, camera, eagle, preys, poisonBolts, particles, dt, stageId);
+        if (stage.hasMeteors() && meteorManager != null) {
+            MeteorRenderer.renderAirLayer(g2d, camera, meteorManager, ambientTimer);
+        }
 
         // ==========================================
         // LỚP 6A: TÔNG MÀU THEO THỜI GIAN
@@ -1211,8 +1230,8 @@ public class LayeredRenderer {
                 int sw = (int) Math.round(footW * SHADOW_WIDTH_RATIO * (1.0 - Config.PreyAnim.RABBIT_SHADOW_SHRINK_PEAK * liftRatio));
                 int sh = Math.max(3, (int) Math.round(sw * SHADOW_HEIGHT_RATIO));
                 drawCachedShadow(g, pos.x, pos.y, sw, sh, preyInWater);
-            } else if (prey.getType() == Prey.Type.BUTTERFLY) {
-                // Bóng bướm trên mặt đất cố định, mờ nhạt và nhỏ hơn khi bay cao
+            } else if (prey.getType() == Prey.Type.BUTTERFLY || prey.getType() == Prey.Type.EMBER_WISP) {
+                // Bóng bướm & tinh linh lửa trên mặt đất cố định, mờ nhạt khi bay cao
                 if (!preyInWater) {
                     int sw = (int) Math.round(14 * SHADOW_WIDTH_RATIO * 0.75);
                     int sh = Math.max(2, (int) Math.round(sw * SHADOW_HEIGHT_RATIO));
@@ -1442,9 +1461,9 @@ public class LayeredRenderer {
             }
         }
 
-        // 2. Thêm Con mồi (trừ bướm ở lớp không khí)
+        // 2. Thêm Con mồi (trừ bướm & tinh linh lửa ở lớp không khí)
         for (Prey p : preys) {
-            if (!p.isAlive() || (!p.isWaterOnly() && p.getType() == Prey.Type.BUTTERFLY) || !camera.isVisible(p.getX(), p.getY(), 32)) continue;
+            if (!p.isAlive() || (!p.isWaterOnly() && (p.getType() == Prey.Type.BUTTERFLY || p.getType() == Prey.Type.EMBER_WISP)) || !camera.isVisible(p.getX(), p.getY(), 32)) continue;
             addRenderable(p.getY() + 4, 1, p);
         }
 
@@ -1659,6 +1678,20 @@ public class LayeredRenderer {
                         prey.isHidden(), prey.getStunTimer() > 0);
                 return;
             }
+        } else if (prey.getType() == Prey.Type.FIRE_SALAMANDER) {
+            String key = (prey.getCurrentFrame() == 0) ? "fire_salamander_1" : "fire_salamander_2";
+            BufferedImage img = AssetManager.getImage(key);
+            if (img != null) {
+                AssetManager.drawFlipped(g, img, pos.x, pos.y - 6, 36, 26, !prey.isFacingRight());
+                return;
+            }
+        } else if (prey.getType() == Prey.Type.MAGMA_BEETLE) {
+            String key = (prey.getCurrentFrame() == 0) ? "magma_beetle_1" : "magma_beetle_2";
+            BufferedImage img = AssetManager.getImage(key);
+            if (img != null) {
+                AssetManager.drawFlipped(g, img, pos.x, pos.y - 5, 32, 22, !prey.isFacingRight());
+                return;
+            }
         }
 
         String key = switch (prey.getType()) {
@@ -1836,6 +1869,10 @@ public class LayeredRenderer {
     }
 
     private void drawCrocodile(Graphics2D g, Camera camera, Crocodile croc) {
+        if (croc.getSpecies() == Crocodile.Species.MAGMA_SCORPION) {
+            drawMagmaScorpion(g, camera, croc);
+            return;
+        }
         Point2D.Double pos = camera.worldToScreen(croc.getX(), croc.getY());
         AffineTransform old = g.getTransform();
         g.translate(pos.x, pos.y);
@@ -2030,6 +2067,37 @@ public class LayeredRenderer {
             g.fillRect(bx, by, bw, bh);
             double pct = (double) croc.getHealth() / croc.getMaxHealth();
             g.setColor(new Color(239, 68, 68));
+            g.fillRect(bx, by, (int) (bw * pct), bh);
+            g.setColor(new Color(250, 204, 21));
+            g.drawRect(bx, by, bw, bh);
+        }
+    }
+
+    private void drawMagmaScorpion(Graphics2D g, Camera camera, Crocodile scorpion) {
+        Point2D.Double pos = camera.worldToScreen(scorpion.getX(), scorpion.getY());
+        String key = (scorpion.getAnimFrame() == 0) ? "magma_scorpion_1" : "magma_scorpion_2";
+        BufferedImage img = AssetManager.getImage(key);
+
+        if (scorpion.isLunging()) {
+            g.setColor(new Color(249, 115, 22, 95));
+            g.fillOval((int) pos.x - 28, (int) pos.y - 22, 56, 44);
+        }
+
+        if (img != null) {
+            AssetManager.drawRotated(g, img, pos.x, pos.y, 64, 46, scorpion.getAngle());
+        } else {
+            g.setColor(new Color(239, 68, 68));
+            g.fillOval((int) pos.x - 20, (int) pos.y - 14, 40, 28);
+        }
+
+        if (scorpion.getHealth() < scorpion.getMaxHealth()) {
+            int bw = 46, bh = 5;
+            int bx = (int) pos.x - bw / 2;
+            int by = (int) pos.y - 28;
+            g.setColor(new Color(15, 23, 42));
+            g.fillRect(bx, by, bw, bh);
+            double pct = (double) scorpion.getHealth() / scorpion.getMaxHealth();
+            g.setColor(new Color(249, 115, 22));
             g.fillRect(bx, by, (int) (bw * pct), bh);
             g.setColor(new Color(250, 204, 21));
             g.drawRect(bx, by, bw, bh);
@@ -7164,9 +7232,10 @@ public class LayeredRenderer {
             }
         }
 
-        // 3. Bướm bay lượn trên không (Hoạt ảnh đập cánh đa cấp độ & Căn chỉnh điểm neo)
+        // 3. Bướm & Tinh linh lửa bay lượn trên không
         for (Prey p : preys) {
-            if (p.isAlive() && p.getType() == Prey.Type.BUTTERFLY && camera.isVisible(p.getX(), p.getY(), 48)) {
+            if (!p.isAlive() || !camera.isVisible(p.getX(), p.getY(), 48)) continue;
+            if (p.getType() == Prey.Type.BUTTERFLY) {
                 Point2D.Double screen = camera.worldToScreen(p.getX(), p.getY());
                 BufferedImage bImg = PreyAnimations.getButterflyFrame(p.getVariant(), p.getFlapLevel(), p.isFacingRight());
                 if (bImg != null) {
@@ -7178,6 +7247,19 @@ public class LayeredRenderer {
                 } else {
                     g.setColor(new Color(192, 132, 252));
                     g.fillOval((int) screen.x - 6, (int) (screen.y - p.getLift()) - 6, 12, 12);
+                }
+            } else if (p.getType() == Prey.Type.EMBER_WISP) {
+                Point2D.Double screen = camera.worldToScreen(p.getX(), p.getY());
+                double drawCy = screen.y - p.getLift();
+                g.setColor(new Color(249, 115, 22, 65));
+                g.fillOval((int) Math.round(screen.x - 14), (int) Math.round(drawCy - 12), 28, 24);
+                String wispKey = (p.getCurrentFrame() == 0) ? "ember_wisp_1" : "ember_wisp_2";
+                BufferedImage wImg = AssetManager.getImage(wispKey);
+                if (wImg != null) {
+                    AssetManager.drawFlipped(g, wImg, screen.x, drawCy, 24, 27, !p.isFacingRight());
+                } else {
+                    g.setColor(new Color(251, 146, 60));
+                    g.fillOval((int) screen.x - 7, (int) Math.round(drawCy - 7), 14, 14);
                 }
             }
         }
