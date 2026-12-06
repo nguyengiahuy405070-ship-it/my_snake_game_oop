@@ -5,9 +5,11 @@ import com.snakearena.core.Config;
 import com.snakearena.entity.Eagle;
 import com.snakearena.entity.PlayerSnake;
 import com.snakearena.entity.Snake;
+import com.snakearena.render.CreatureEffectsRenderer;
 import com.snakearena.render.EagleAnimations;
 import com.snakearena.render.FloatingTextManager;
 import com.snakearena.render.ParticleSystem;
+import com.snakearena.render.SeagullAnimations;
 import com.snakearena.world.ChunkManager;
 
 import javax.imageio.ImageIO;
@@ -49,6 +51,9 @@ public class VerifyEagleBehaviorTest {
 
         // Test 5: Xuất hình ảnh xem trước chuỗi tấn công
         generateEaglePreviewImage();
+
+        // Test 6: Kiểm thử Hải Âu (stageId = 2) & SeagullAnimations + CreatureEffectsRenderer
+        testSeagullAnimationsAndStage2();
 
         System.out.println("=== TẤT CẢ KIỂM THỬ ĐẠI BÀNG ĐÃ VƯỢT QUA XUẤT SẮC! ===");
     }
@@ -324,5 +329,48 @@ public class VerifyEagleBehaviorTest {
         } catch (Exception e) {
             System.err.println("Lỗi khi ghi ảnh preview: " + e.getMessage());
         }
+    }
+
+    private static void testSeagullAnimationsAndStage2() {
+        System.out.println("\n--- 6. Kiểm thử Hải Âu Map 2 (SeagullAnimations & Stage 2 FSM) ---");
+        SeagullAnimations.init();
+        assert SeagullAnimations.isAvailable() : "SeagullAnimations phai nap duoc seagull_sheet.png";
+        for (int i = 0; i < 5; i++) {
+            assert SeagullAnimations.getFlapFrame(i, true) != null : "Seagull flap right " + i + " null";
+            assert SeagullAnimations.getFlapFrame(i, false) != null : "Seagull flap left " + i + " null";
+        }
+        assert SeagullAnimations.getHoverLockFrame(true) != null && SeagullAnimations.getHoverLockFrame(false) != null;
+        assert SeagullAnimations.getDiveFrame(true) != null && SeagullAnimations.getDiveFrame(false) != null;
+        assert SeagullAnimations.getStrikeFrame(true) != null && SeagullAnimations.getStrikeFrame(false) != null;
+        assert SeagullAnimations.getAscendFrame(true) != null && SeagullAnimations.getAscendFrame(false) != null;
+        assert SeagullAnimations.getGlideFrame(true) != null && SeagullAnimations.getGlideFrame(false) != null;
+
+        PlayerSnake player = new PlayerSnake(500, 500);
+        List<Snake> snakes = List.of(player);
+        Eagle seagull = new Eagle(500, 500, 2);
+        ParticleSystem ps = new ParticleSystem();
+        FloatingTextManager texts = new FloatingTextManager();
+        Camera cam = new Camera(800, 600);
+        cam.follow(player.getX(), player.getY(), player.getAngle(), 1.0);
+
+        BufferedImage canvas = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = canvas.createGraphics();
+
+        while (seagull.getState() == Eagle.State.TELEGRAPH) {
+            seagull.update(0.05, snakes, Collections.emptyList(), player, cam, ps, texts);
+            CreatureEffectsRenderer.drawSeagull(g, cam, seagull, seagull.getWingTimer());
+        }
+        assert seagull.getState() == Eagle.State.SWOOP : "Seagull must transition to SWOOP";
+        while (seagull.getState() == Eagle.State.SWOOP) {
+            seagull.update(0.02, snakes, Collections.emptyList(), player, cam, ps, texts);
+            CreatureEffectsRenderer.drawSeagull(g, cam, seagull, seagull.getWingTimer());
+        }
+        assert seagull.getState() == Eagle.State.ASCEND && seagull.isImpactDone() : "Seagull must complete SWOOP impact";
+        while (seagull.isAlive()) {
+            seagull.update(0.05, snakes, Collections.emptyList(), player, cam, ps, texts);
+            CreatureEffectsRenderer.drawSeagull(g, cam, seagull, seagull.getWingTimer());
+        }
+        g.dispose();
+        System.out.println("[PASS] 6. Hải Âu Map 2 (SeagullAnimations, Smooth Orbit/Swoop/Ascend, drawSeagull) đạt 100%!");
     }
 }

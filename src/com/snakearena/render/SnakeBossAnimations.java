@@ -82,7 +82,7 @@ public class SnakeBossAnimations {
     public static BufferedImage getCurrentFrame(Boss boss) {
         if (!initialized) init();
 
-        boolean faceLeft = Math.cos(boss.getAngle()) < -0.15;
+        boolean faceLeft = Math.cos(boss.getAngle()) < 0.0;
         Boss.SnakeBossState sState = boss.getSnakeState();
 
         // 1. Bị choáng hoặc đang hồi chiêu
@@ -108,16 +108,21 @@ public class SnakeBossAnimations {
         // 4. Di chuyển uốn lượn (Chase hoặc Coil Dash)
         double sin = Math.sin(boss.getAngle());
         double cos = Math.cos(boss.getAngle());
+        double fps = (sState == Boss.SnakeBossState.COIL_DASH) ? 10.0 : 7.5;
+        int frameIdx = Math.floorMod((int) (boss.getAnimTimer() * fps), 5);
 
-        // Nếu di chuyển thẳng xuống phía dưới (góc hướng xuống > 60 độ)
-        if (sin > 0.70 && Math.abs(cos) < 0.65) {
-            int frameIdx = (int) ((boss.getAnimTimer() * 7.5) % 5);
+        // Nếu di chuyển theo phương dọc (lên hoặc xuống)
+        if (Math.abs(sin) > 0.70 && Math.abs(cos) < 0.65) {
             return slitherFront[frameIdx];
         }
 
         // Di chuyển ngang hoặc chéo
-        int frameIdx = (int) ((boss.getAnimTimer() * 7.5) % 5);
         return faceLeft ? slitherSideLeft[frameIdx] : slitherSideRight[frameIdx];
+    }
+
+    public static BufferedImage getIdleFrame(boolean faceLeft) {
+        if (!initialized) init();
+        return faceLeft ? idleLeft : idleRight;
     }
 
     private static BufferedImage loadAsset(String name) {

@@ -18,6 +18,7 @@ import java.util.List;
  */
 public class PlayerSnake extends Snake {
     private double venomCooldownTimer = 0.0;
+    private double fanCooldownTimer = 0.0;
     private double rattleCooldownTimer = 0.0;
 
     public PlayerSnake(double x, double y) {
@@ -32,6 +33,7 @@ public class PlayerSnake extends Snake {
     public void update(double dt, ChunkManager world, ParticleSystem particles) {
         super.update(dt, world, particles);
         if (venomCooldownTimer > 0) venomCooldownTimer -= dt;
+        if (fanCooldownTimer > 0) fanCooldownTimer -= dt;
         if (rattleCooldownTimer > 0) rattleCooldownTimer -= dt;
     }
 
@@ -51,6 +53,7 @@ public class PlayerSnake extends Snake {
         }
 
         useMana(Config.SnakeConfig.VENOM_SPIT_MANA);
+        revealFor(2.5);
         venomCooldownTimer = 0.45; // Cooldown 0.45s
 
         double spawnX = x + Math.cos(angle) * 18.0;
@@ -60,6 +63,45 @@ public class PlayerSnake extends Snake {
         SoundManager.playVenomSpit();
         if (particles != null) {
             particles.spawnPoisonBubble(spawnX, spawnY);
+        }
+        return true;
+    }
+
+    /**
+     * Chiêu mới [W] - Mở khóa từ Cấp 3: Bắn đồng thời 3 quả cầu hình quạt (-18°, 0°, +18°).
+     */
+    public boolean shootFanVolley(List<PoisonBolt> bolts, FloatingTextManager texts, ParticleSystem particles) {
+        if (!alive || stunTimer > 0) return false;
+        if (evolutionLevel < 3) {
+            if (texts != null) {
+                texts.spawn(x, y - 24, "YÊU CẦU CẤP 3!", new Color(251, 146, 60), 1.0, 13);
+            }
+            return false;
+        }
+        if (fanCooldownTimer > 0) return false;
+
+        if (mana < Config.SnakeConfig.FAN_SPIT_MANA) {
+            if (texts != null) {
+                texts.spawn(x, y - 24, "KHÔNG ĐỦ MANA!", new Color(248, 113, 113), 0.8, 13);
+            }
+            return false;
+        }
+
+        useMana(Config.SnakeConfig.FAN_SPIT_MANA);
+        revealFor(2.5);
+        fanCooldownTimer = Config.SnakeConfig.FAN_SPIT_COOLDOWN;
+
+        double spawnX = x + Math.cos(angle) * 18.0;
+        double spawnY = y + Math.sin(angle) * 18.0;
+        double spreadRad = Math.toRadians(Config.SnakeConfig.FAN_SPIT_SPREAD_DEG);
+        for (int i = -1; i <= 1; i++) {
+            double shotAngle = angle + i * spreadRad;
+            bolts.add(new PoisonBolt(spawnX, spawnY, shotAngle, Config.SnakeConfig.VENOM_SPIT_SPEED));
+        }
+
+        SoundManager.playVenomSpit();
+        if (particles != null) {
+            particles.spawnPoisonSplash(spawnX, spawnY);
         }
         return true;
     }
@@ -88,6 +130,7 @@ public class PlayerSnake extends Snake {
         }
 
         useMana(Config.SnakeConfig.RATTLE_TAIL_MANA);
+        revealFor(2.5);
         rattleCooldownTimer = Config.SnakeConfig.RATTLE_TAIL_COOLDOWN;
 
         // Vị trí phát sóng từ đuôi rắn (hoặc tâm thân rắn)
@@ -124,11 +167,19 @@ public class PlayerSnake extends Snake {
             }
         }
 
-        // Tác động lên Boss Khổng Lồ
+        // Tác động lên Boss Khổng Lồ (kiểm tra cả đầu và toàn bộ đốt thân Boss dài)
         for (Boss boss : bosses) {
             if (!boss.isAlive()) continue;
-            double d = Math.hypot(boss.getX() - originX, boss.getY() - originY);
-            if (d < radius + 30.0) {
+            double minBossDist = Math.hypot(boss.getX() - originX, boss.getY() - originY);
+            if (boss.getSegments() != null) {
+                for (SnakeSegment bSeg : boss.getSegments()) {
+                    double segD = Math.hypot(bSeg.x - originX, bSeg.y - originY);
+                    if (segD < minBossDist) {
+                        minBossDist = segD;
+                    }
+                }
+            }
+            if (minBossDist < radius + 30.0) {
                 double pushAngle = Math.atan2(boss.getY() - originY, boss.getX() - originX);
                 boss.knockback(Math.cos(pushAngle) * 45.0, Math.sin(pushAngle) * 45.0);
                 boss.stun(1.5);
@@ -172,5 +223,6 @@ public class PlayerSnake extends Snake {
     }
 
     public double getVenomCooldownTimer() { return venomCooldownTimer; }
+    public double getFanCooldownTimer() { return fanCooldownTimer; }
     public double getRattleCooldownTimer() { return rattleCooldownTimer; }
 }

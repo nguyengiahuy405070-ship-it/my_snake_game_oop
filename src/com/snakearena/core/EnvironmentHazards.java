@@ -47,7 +47,14 @@ public final class EnvironmentHazards {
 
         if (world == null) return;
 
-        if (world.isOnLava(snake.getX(), snake.getY())) {
+        if (snake.getLavaIframeTimer() > 0.0) {
+            snake.setLavaIframeTimer(Math.max(0.0, snake.getLavaIframeTimer() - dt));
+        }
+
+        boolean onLava = world.isOnLava(snake.getX(), snake.getY());
+        boolean onVent = !onLava && world.isOnActiveThermalVent(snake.getX(), snake.getY());
+
+        if (onLava || onVent) {
 
             snake.triggerBurnFlash();
 
@@ -67,14 +74,20 @@ public final class EnvironmentHazards {
                 }
             }
 
-            // Xu ly sat thuong dung nham nhu cu.
+            // Xu ly sat thuong dung nham / mach phun nhiet
+            double interval = onLava
+                    ? Config.Terrain.LAVA_TICK_INTERVAL
+                    : Config.Terrain.THERMAL_VENT_TICK_INTERVAL;
+            int dmg = onLava
+                    ? Config.Terrain.LAVA_DAMAGE
+                    : Config.Terrain.THERMAL_VENT_DAMAGE;
             double acc = snake.getLavaTickTimer() + dt;
 
-            if (acc >= Config.Terrain.LAVA_TICK_INTERVAL) {
-                acc -= Config.Terrain.LAVA_TICK_INTERVAL;
+            if (acc >= interval && snake.getLavaIframeTimer() <= 0.0) {
+                acc -= interval;
 
-                if (snake.takeEnvironmentalDamage(
-                        Config.Terrain.LAVA_DAMAGE)) {
+                if (snake.takeEnvironmentalDamage(dmg)) {
+                    snake.setLavaIframeTimer(0.30);
 
                     if (particles != null) {
                         particles.spawnTrapSparks(
@@ -82,12 +95,13 @@ public final class EnvironmentHazards {
                     }
 
                     if (isPlayer && texts != null) {
+                        String msg = onLava
+                                ? "🔥 BỎNG DUNG NHAM (-" + dmg + " HP)!"
+                                : "💨 PHỤT HƠI NHIỆT (-" + dmg + " HP)!";
                         texts.spawn(
                                 snake.getX(),
                                 snake.getY() - 32,
-                                "🔥 BỎNG DUNG NHAM (-"
-                                        + Config.Terrain.LAVA_DAMAGE
-                                        + " HP)!",
+                                msg,
                                 LAVA_TEXT_COLOR,
                                 1.4,
                                 15);

@@ -112,6 +112,10 @@ public class Config {
         public static final int VENOM_DOT_DMG = 6;             // Rút 6 HP mỗi 0.5s
         public static final double VENOM_DOT_DURATION = 3.5;   // Kéo dài 3.5s (tổng cộng 42 DoT)
 
+        public static final int FAN_SPIT_MANA = 35;            // [Lv.3] Phun quạt 3 cầu tốn 35 Mana
+        public static final double FAN_SPIT_COOLDOWN = 1.4;    // Hồi chiêu 1.4s
+        public static final double FAN_SPIT_SPREAD_DEG = 18.0; // Góc lệch -18°, 0°, +18°
+
         public static final int RATTLE_TAIL_MANA = 35;         // [Lv.2] Rung đuôi tốn 35 Mana
         public static final double RATTLE_TAIL_RADIUS = 180.0; // Bán kính sóng xung kích
         public static final double RATTLE_TAIL_COOLDOWN = 2.5; // Hồi chiêu 2.5s
@@ -253,9 +257,9 @@ public class Config {
         public static final double SWAMP_KING_SKILL_COOLDOWN = 4.2;
 
         // Boss Kết Màn / Đặc Biệt: Hư Không Thần Long (Rồng Thần Tối Thượng)
-        public static final int VOID_DRAGON_MAX_HP = 1850;
-        public static final double VOID_DRAGON_SPEED = 160.0;
-        public static final int VOID_DRAGON_DAMAGE = 60;
+        public static final int VOID_DRAGON_MAX_HP = 1250;
+        public static final double VOID_DRAGON_SPEED = 148.0;
+        public static final int VOID_DRAGON_DAMAGE = 40;
     }
 
     // 6. Môi trường & Chu kỳ
@@ -351,39 +355,159 @@ public class Config {
         public static final double PROP_COVER_BUSH_RADIUS = 85.0;
         public static final double BUSH_CLOSE_DETECT_RADIUS = 105.0;
 
-        // Map 2: Dòng chảy biển (CurrentField / CurrentZone)
-        public static final double CURRENT_FAST_THRESHOLD = 0.56;
-        public static final double CURRENT_SLOW_THRESHOLD = 0.34;
-        public static final float CURRENT_FAST_MULTIPLIER = 1.4f;
-        public static final float CURRENT_SLOW_MULTIPLIER = 0.6f;
-        public static final double CURRENT_FAST_PUSH_SPEED = 45.0;
-        public static final double CURRENT_SLOW_PUSH_SPEED = 25.0;
+        // Map 2: Dòng chảy biển (CurrentField / CurrentZone), Xoáy nước & Mạch bong bóng khí
+        public static final double CURRENT_FAST_THRESHOLD = 0.64;
+        public static final double CURRENT_SLOW_THRESHOLD = 0.26;
+        public static final double WHIRLPOOL_THRESHOLD = 0.22;
+        public static final float CURRENT_FAST_MULTIPLIER = 1.3f;
+        public static final float CURRENT_SLOW_MULTIPLIER = 0.82f;
+        public static final double CURRENT_FAST_PUSH_SPEED = 22.0;
+        public static final double CURRENT_SLOW_PUSH_SPEED = 12.0;
+        public static final double BUBBLE_VENT_RADIUS = 32.0;
+        public static final double BUBBLE_VENT_STAMINA_REGEN = 18.0;
+        public static final double BUBBLE_VENT_SPEED_BOOST = 1.18;
 
-        // Map 3: Núi lửa (VolcanoStage / LavaField)
+        // Map 3: Núi lửa (VolcanoStage / LavaField / ThermalVent)
         public static final double LAVA_THRESHOLD = 0.62;
         public static final double LAVA_SPAWN_SAFE_RADIUS = 320.0;
         public static final double LAVA_SAFE_FADE_RADIUS = 80.0;
         public static final double VOLCANIC_ROCK_DENSITY = 0.022;
         public static final double PROP_VOLCANIC_ROCK_RADIUS = 26.0;
-        public static final int LAVA_DAMAGE = 9;
-        public static final double LAVA_TICK_INTERVAL = 0.70;
+        public static final int LAVA_DAMAGE = 6;
+        public static final double LAVA_TICK_INTERVAL = 0.85;
         public static final double LAVA_BURN_FLASH_DURATION = 0.45;
+        public static final double THERMAL_VENT_RADIUS = 34.0;
+        public static final int THERMAL_VENT_DAMAGE = 4;
+        public static final double THERMAL_VENT_TICK_INTERVAL = 0.70;
     }
 
     // 9. Hệ thống Thiên Thạch Rơi (VolcanoStage)
     public static class Meteor {
-        public static final double SPAWN_INTERVAL_MIN = 3.2;
-        public static final double SPAWN_INTERVAL_MAX = 5.2;
-        public static final int MAX_ACTIVE_METEORS = 4;
+        public static final double SPAWN_INTERVAL_MIN = 4.2;
+        public static final double SPAWN_INTERVAL_MAX = 6.8;
+        public static final int MAX_ACTIVE_METEORS = 3;
         public static final double SPAWN_MIN_RADIUS = 70.0;
         public static final double SPAWN_MAX_RADIUS = 380.0;
-        public static final double WARNING_DURATION = 1.3;
+        public static final double WARNING_DURATION = 1.6;
         public static final double FALL_DURATION = 0.28;
         public static final double CRATER_DURATION = 3.0;
-        public static final double EXPLOSION_RADIUS = 78.0;
-        public static final int DAMAGE = 32;
+        public static final double EXPLOSION_RADIUS = 74.0;
+        public static final int DAMAGE = 24;
         public static final double CAMERA_SHAKE = 10.0;
         public static final double FALL_OFFSET_X = 290.0;
         public static final double FALL_OFFSET_Y = -340.0;
+    }
+
+    // === PHAN 4: SINH VAT & BOSS ===
+    public static class CreatureBalance {
+        // Bọ Cạp Lửa (VolcanoStage predator)
+        public static final int    MAGMA_SCORPION_MAX_HP = 115;
+        public static final int    MAGMA_SCORPION_DAMAGE = 22;
+        public static final double MAGMA_SCORPION_SPEED = 104.0;
+        public static final double MAGMA_SCORPION_LUNGE_SPEED = 235.0;
+
+        // Boss Màn 2 (Ocean Boss telegraph & bản sắc)
+        public static final double OCTOPUS_WINDUP_TIME = 0.55;
+        public static final double OCTOPUS_INK_SLOW_DURATION = 1.5;
+        public static final double OCTOPUS_INK_SLOW_MULT = 0.68;
+
+        public static final double SWAMP_KING_WINDUP_TIME = 0.60;
+        public static final double SWAMP_KING_SURGE_TIME = 0.38;
+        public static final double SWAMP_KING_SURGE_SPEED = 350.0;
+        public static final double SWAMP_KING_SURGE_KNOCKBACK = 85.0;
+
+        // Boss Màn 3 (Void Dragon Meteor Rain)
+        public static final double VOID_METEOR_MANA_COST = 45.0;
+        public static final int    VOID_METEOR_COUNT_NORMAL = 3;
+        public static final int    VOID_METEOR_COUNT_ENRAGED = 3;
+        public static final double VOID_METEOR_SPREAD_RADIUS = 135.0;
+
+        // Nơi ẩn nấp & hồi máu cho Map 3 (Ốc đảo tinh thể / Rêu ngọc bích núi lửa)
+        public static final double VOLCANO_SHELTER_RADIUS = 85.0;
+        public static final double VOLCANO_SHELTER_DENSITY = 0.024;
+    }
+
+    // Sinh vật mới Map 2: Đại Dương
+    public static class OceanCreatures {
+        // Sứa Điện Biển Sâu (Area Denial & Khắc chế Dash)
+        public static final int    JELLYFISH_TARGET = 4;
+        public static final int    JELLYFISH_HP = 60;
+        public static final double JELLYFISH_SPEED = 30.0;
+        public static final double JELLYFISH_PULSE_CYCLE = 4.5;
+        public static final double JELLYFISH_CHARGE_TIME = 1.0;
+        public static final double JELLYFISH_SHOCK_TIME = 0.35;
+        public static final double JELLYFISH_SHOCK_RADIUS = 55.0;
+        public static final int    JELLYFISH_DAMAGE = 14;
+        public static final double JELLYFISH_STUN = 0.55;
+        public static final double JELLYFISH_MANA_DRAIN = 15.0;
+        public static final double JELLYFISH_KNOCKBACK = 110.0;
+        public static final int    JELLYFISH_EXP = 10;
+        public static final int    JELLYFISH_SCORE = 70;
+        public static final double JELLYFISH_MANA_REWARD = 25.0;
+
+        // Cá Nóc Gai (Rủi ro cao / Phần thưởng khá)
+        public static final int    PUFFERFISH_TARGET = 3;
+        public static final int    PUFFERFISH_HP = 35;
+        public static final double PUFFERFISH_SPEED = 42.0;
+        public static final double PUFFERFISH_TRIGGER_RADIUS = 85.0;
+        public static final double PUFFERFISH_PUFF_DELAY = 0.70;
+        public static final double PUFFERFISH_PUFF_DURATION = 2.8;
+        public static final int    PUFFERFISH_DAMAGE = 18;
+        public static final int    PUFFERFISH_DOT_DMG = 3;
+        public static final double PUFFERFISH_DOT_DURATION = 2.0;
+        public static final int    PUFFERFISH_EXP = 7;
+        public static final int    PUFFERFISH_SCORE = 45;
+        public static final int    PUFFERFISH_HEAL = 6;
+
+        // Rùa Biển Giáp San Hô (Hỗ trợ di động)
+        public static final int    TURTLE_TARGET = 2;
+        public static final double TURTLE_SPEED = 24.0;
+        public static final double TURTLE_AURA_RADIUS = 115.0;
+        public static final double TURTLE_MANA_BONUS = 10.0;
+        public static final double TURTLE_HEAL_BONUS = 1.5;
+        public static final double TURTLE_AERIAL_DAMAGE_MULT = 0.75;
+    }
+
+    // Sinh vật mới Map 3: Núi Lửa
+    public static class VolcanoCreatures {
+        // Sâu Dung Nham (Phục kích từ hồ dung nham)
+        public static final int    WORM_TARGET = 4;
+        public static final int    WORM_HP = 70;
+        public static final double WORM_DETECT_RADIUS = 160.0;
+        public static final double WORM_TELEGRAPH_TIME = 0.90;
+        public static final double WORM_EXPOSED_TIME = 2.50;
+        public static final double WORM_COOLDOWN = 4.8;
+        public static final int    WORM_FIRE_DAMAGE = 15;
+        public static final int    WORM_FIRE_DOT = 2;
+        public static final double WORM_FIRE_SPEED = 290.0;
+        public static final int    WORM_EXP = 11;
+        public static final int    WORM_SCORE = 65;
+        public static final int    WORM_HEAL = 12;
+
+        // Cua Đá Hắc Diện (Tanker giáp trước & Lá chắn thiên thạch/đạn)
+        public static final int    CRAB_TARGET = 3;
+        public static final int    CRAB_HP = 110;
+        public static final double CRAB_SPEED = 50.0;
+        public static final int    CRAB_DAMAGE = 18;
+        public static final double CRAB_KNOCKBACK = 50.0;
+        public static final double CRAB_FRONT_REDUCTION = 0.55;
+        public static final double CRAB_BACK_MULT = 1.25;
+        public static final double CRAB_FLIP_DURATION = 2.5;
+        public static final double CRAB_FLIP_MULT = 1.30;
+        public static final double CRAB_GUARD_DURATION = 1.8;
+        public static final int    CRAB_EXP = 15;
+        public static final int    CRAB_SCORE = 100;
+        public static final int    CRAB_HEAL = 18;
+
+        // Bọ Cánh Cứng Lửa (Mồi bầy đàn quanh hố thiên thạch)
+        public static final int    SCARAB_MAX_ACTIVE = 6;
+        public static final double SCARAB_SPEED = 62.0;
+        public static final double SCARAB_LIFETIME = 9.0;
+        public static final double SCARAB_SPAWN_CHANCE = 0.65;
+        public static final double SCARAB_SPAWN_COOLDOWN = 10.0;
+        public static final int    SCARAB_EXP = 2;
+        public static final int    SCARAB_SCORE = 15;
+        public static final int    SCARAB_HEAL = 3;
+        public static final double SCARAB_MANA = 12.0;
     }
 }
