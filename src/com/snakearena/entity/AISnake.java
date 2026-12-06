@@ -23,9 +23,19 @@ public class AISnake extends Snake {
     private double avoidTimer = 0.0;
     private double avoidAngle = 0.0;
     private int steerDir = (Math.random() < 0.5) ? 1 : -1;
+    private double chaseStamina = 2.5;
+    private double chaseCooldown = 0.0;
+    private double bodyHitCooldown = 0.0;
 
     public AISnake(double x, double y) {
+        this(x, y, 1);
+    }
+
+    public AISnake(double x, double y, int playerLevel) {
         this(x, y, (Math.random() < 0.60) ? Role.HUNTER : Role.FORAGER);
+        int scaledMax = Config.SnakeConfig.AI_SNAKE_MAX_HP + 25 * Math.max(0, playerLevel - 1);
+        this.maxHealth = scaledMax;
+        this.health = scaledMax;
     }
 
     public AISnake(double x, double y, Role role) {
@@ -36,9 +46,18 @@ public class AISnake extends Snake {
 
     public void updateAI(double dt, ChunkManager world, List<Prey> preys, PlayerSnake player, ParticleSystem particles) {
         targetLockTimer -= dt;
+        if (bodyHitCooldown > 0) bodyHitCooldown -= dt;
+        if (chaseCooldown > 0) {
+            chaseCooldown -= dt;
+            if (chaseCooldown <= 0) {
+                chaseStamina = 2.5;
+            }
+        } else if (!isHuntingPlayer && chaseStamina < 2.5) {
+            chaseStamina = Math.min(2.5, chaseStamina + dt * (2.5 / 4.0));
+        }
 
-        // CƠ CHẾ SĂN NGƯỜI CHƠI (PREDATOR HUNTING PLAYER)
-        if (role == Role.HUNTER && player != null && player.isAlive()) {
+        // CƠ CHẾ SĂN NGƯỜI CHƠI (PREDATOR HUNTING PLAYER) có giới hạn thể lực (2.5s đuổi, hồi 4s)
+        if (role == Role.HUNTER && player != null && player.isAlive() && chaseCooldown <= 0) {
             double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
 
             // NẾU NGƯỜI CHƠI ẨN NẤP TRONG BỤI RẬM -> KHÔNG THỂ KHÓA TỪ XA NẾU CHƯA TIẾN VÀO SÁT BỤI!
@@ -46,11 +65,33 @@ public class AISnake extends Snake {
                     ? Config.Terrain.BUSH_CLOSE_DETECT_RADIUS
                     : Config.Ecosystem.AI_HUNTER_AGGRO_RADIUS;
 
-            if (distToPlayer <= detectRadius) {
-                // Người chơi lộ diện hoặc Rắn AI đã tiến sát bụi rậm -> Truy đuổi!
+            if (distToPlayer <= detectRadius && chaseStamina > 0) {
                 isHuntingPlayer = true;
-                targetAngle = Math.atan2(player.getY() - y, player.getX() - x);
-                speed = Config.Ecosystem.AI_HUNTER_SPEED;
+                chaseStamina -= dt;
+                if (chaseStamina <= 0) {
+                    chaseStamina = 0;
+                    chaseCooldown = 4.0;
+                    isHuntingPlayer = false;
+                } else {
+                    double directAngle = Math.atan2(player.getY() - y, player.getX() - x);
+                    // Đánh vòng (flank) thay vì lao thẳng vào thân/đuôi người chơi
+                    if (distToPlayer > 70.0) {
+                        targetAngle = directAngle + steerDir * 0.35;
+                    } else {
+                        targetAngle = directAngle;
+                    }
+                    // Né thân người chơi nếu sắp đâm vào segment (i >= 2)
+                    List<SnakeSegment> pSegs = player.getSegments();
+                    for (int i = 2; i < pSegs.size(); i++) {
+                        SnakeSegment seg = pSegs.get(i);
+                        double dSeg = Math.hypot(seg.x - (x + Math.cos(angle) * 28.0), seg.y - (y + Math.sin(angle) * 28.0));
+                        if (dSeg < 34.0) {
+                            targetAngle = Math.atan2(y - seg.y, x - seg.x) + steerDir * 0.45;
+                            break;
+                        }
+                    }
+                    speed = Config.Ecosystem.AI_HUNTER_SPEED;
+                }
             } else {
                 isHuntingPlayer = false;
             }
@@ -150,4 +191,6 @@ public class AISnake extends Snake {
 
     public Role getRole() { return role; }
     public boolean isHuntingPlayer() { return isHuntingPlayer; }
+    public boolean canTakeBodyHit() { return bodyHitCooldown <= 0; }
+    public void triggerBodyHitCooldown() { bodyHitCooldown = 0.5; }
 }

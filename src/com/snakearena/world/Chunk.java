@@ -281,6 +281,8 @@ public class Chunk {
     private final List<LavaTileRun> lavaRuns = new ArrayList<>();
     private final List<ShoreSegment> shoreSegments = new ArrayList<>();
     private final List<CurrentZone> currentZones = new ArrayList<>();
+    private final List<BubbleVent> bubbleVents = new ArrayList<>();
+    private final List<ThermalVent> thermalVents = new ArrayList<>();
 
     public Chunk(int cx, int cy, FastNoise worldNoise, Stage stage) {
         this.cx = cx;
@@ -1011,9 +1013,15 @@ public class Chunk {
         generateStandaloneCorals(worldNoise);
 
         // ==========================================
-        // 7. SINH DÒNG CHẢY TỰ NHIÊN MAP 2 (FASTNOISE CURRENT ZONES)
+        // 7. SINH DÒNG CHẢY TỰ NHIÊN MAP 2 (FASTNOISE CURRENT ZONES) & MẠCH KHÍ / NHIỆT
         // ==========================================
         generateCurrentZones(worldNoise);
+        if (stage.isWaterWorld()) {
+            CurrentField.populateBubbleVents(worldX, worldY, size, worldNoise, rng, stage, coralReefs, bubbleVents);
+        }
+        if (stage.hasLava()) {
+            LavaField.populateThermalVents(worldX, worldY, size, worldNoise, rng, props, thermalVents);
+        }
     }
 
     /**
@@ -1577,6 +1585,12 @@ public class Chunk {
         for (WorldProp prop : props) {
             prop.update(dt);
         }
+        for (BubbleVent vent : bubbleVents) {
+            vent.update(dt);
+        }
+        for (ThermalVent vent : thermalVents) {
+            vent.update(dt);
+        }
     }
 
     public int getCx() { return cx; }
@@ -1599,6 +1613,8 @@ public class Chunk {
     public List<LavaTileRun> getLavaRuns() { return lavaRuns; }
     public List<ShoreSegment> getShoreSegments() { return shoreSegments; }
     public List<CurrentZone> getCurrentZones() { return currentZones; }
+    public List<BubbleVent> getBubbleVents() { return bubbleVents; }
+    public List<ThermalVent> getThermalVents() { return thermalVents; }
     public boolean hasWater() { return !waterRuns.isEmpty(); }
     public boolean hasLava() { return !lavaRuns.isEmpty(); }
 
@@ -1633,6 +1649,12 @@ public class Chunk {
         }
         if (lavaRuns != null) {
             lavaRuns.clear();
+        }
+        if (bubbleVents != null) {
+            bubbleVents.clear();
+        }
+        if (thermalVents != null) {
+            thermalVents.clear();
         }
     }
 

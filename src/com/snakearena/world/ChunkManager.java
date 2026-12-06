@@ -233,9 +233,9 @@ public class ChunkManager {
                     }
                 }
 
-                // 2. Kiểm tra Vật thể Bush (Stage 2 san hô/tảo), Bụi rậm che phủ (COVER_BUSH) hoặc Hang Động (CAVE)
+                // 2. Kiểm tra Vật thể Bush (Stage 2 san hô/tảo), Bụi rậm che phủ (COVER_BUSH), Ốc đảo hồi máu (VOLCANO_SHELTER) hoặc Hang Động (CAVE)
                 for (WorldProp prop : chunk.getProps()) {
-                    if (prop.getType() == WorldProp.Type.COVER_BUSH) {
+                    if (prop.getType() == WorldProp.Type.COVER_BUSH || prop.getType() == WorldProp.Type.VOLCANO_SHELTER) {
                         double dist = Math.hypot(x - prop.getX(), y - prop.getY());
                         if (dist <= prop.getRadius()) {
                             return true;
@@ -300,6 +300,38 @@ public class ChunkManager {
     public boolean isOnLava(double x, double y) {
         if (!stage.hasLava()) return false;
         return LavaField.isLavaAtSnapped(x, y, worldNoise);
+    }
+
+    public boolean isInBubbleVent(double x, double y) {
+        if (!stage.isWaterWorld()) return false;
+        int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
+        int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                Chunk chunk = chunks.get(getChunkKey(cx + dx, cy + dy));
+                if (chunk == null) continue;
+                for (BubbleVent vent : chunk.getBubbleVents()) {
+                    if (vent.contains(x, y)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public boolean isOnActiveThermalVent(double x, double y) {
+        if (!stage.hasLava()) return false;
+        int cx = (int) Math.floor(x / Config.World.CHUNK_SIZE);
+        int cy = (int) Math.floor(y / Config.World.CHUNK_SIZE);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                Chunk chunk = chunks.get(getChunkKey(cx + dx, cy + dy));
+                if (chunk == null) continue;
+                for (ThermalVent vent : chunk.getThermalVents()) {
+                    if (vent.isErupting() && vent.contains(x, y)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     public FastNoise getWorldNoise() {

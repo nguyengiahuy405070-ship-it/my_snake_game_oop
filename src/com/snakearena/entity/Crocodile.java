@@ -35,6 +35,7 @@ public class Crocodile {
     private int health;
     private final int maxHealth;
     private boolean alive = true;
+    private boolean expAwarded = false;
 
     private double attackCooldown = 0.0;
     private double lungeTimer = 0.0;
@@ -68,10 +69,10 @@ public class Crocodile {
         this.angle = Math.random() * Math.PI * 2.0;
         this.targetAngle = this.angle;
         if (this.species == Species.MAGMA_SCORPION) {
-            this.maxHealth = 140;
-            this.attackDamage = 28;
-            this.baseMoveSpeed = 112.0;
-            this.lungeMoveSpeed = 265.0;
+            this.maxHealth = Config.CreatureBalance.MAGMA_SCORPION_MAX_HP;
+            this.attackDamage = Config.CreatureBalance.MAGMA_SCORPION_DAMAGE;
+            this.baseMoveSpeed = Config.CreatureBalance.MAGMA_SCORPION_SPEED;
+            this.lungeMoveSpeed = Config.CreatureBalance.MAGMA_SCORPION_LUNGE_SPEED;
             this.lavaImmune = true;
             this.onLand = true;
         } else {
@@ -90,7 +91,7 @@ public class Crocodile {
         if (!alive) return;
         animTimer += dt;
         boolean isScorpion = (species == Species.MAGMA_SCORPION);
-        onLand = isScorpion || !world.isInWater(x, y);
+        onLand = isScorpion || world == null || !world.isInWater(x, y);
 
         // Chu kỳ bước chân & bơi lượn uốn khúc theo tốc độ thực
         walkPhase += dt * (speed / 16.0);
@@ -202,7 +203,7 @@ public class Crocodile {
 
         if (isScorpion) {
             // Bọ cạp lửa miễn nhiễm dung nham: đi xuyên qua dung nham tự do, chỉ né đá chắn núi lửa
-            if (!world.checkCollision(nextX, nextY, 18.0).collided) {
+            if (world == null || !world.checkCollision(nextX, nextY, 18.0).collided) {
                 x = nextX;
                 y = nextY;
             } else if (!world.checkCollision(nextX, y, 18.0).collided) {
@@ -216,12 +217,20 @@ public class Crocodile {
                 particles.spawnMeteorEmber(x, y);
             }
         } else {
-            boolean nextInWater = world.isInWater(nextX, nextY);
+            boolean nextInWater = (world == null) || world.isInWater(nextX, nextY);
 
             if (nextInWater || isStalking) {
-                // Cho phép đuổi theo người chơi hoặc bơi tự do
-                x = nextX;
-                y = nextY;
+                // Cho phép đuổi theo người chơi hoặc bơi tự do nhưng không xuyên tường/đá
+                if (world == null || !world.checkCollision(nextX, nextY, 18.0).collided) {
+                    x = nextX;
+                    y = nextY;
+                } else if (!world.checkCollision(nextX, y, 18.0).collided) {
+                    x = nextX;
+                } else if (!world.checkCollision(x, nextY, 18.0).collided) {
+                    y = nextY;
+                } else {
+                    targetAngle += Math.PI * 0.65 + (Math.random() - 0.5) * 0.4;
+                }
             } else {
                 // Khi đi dạo mà gặp cạn xa, tìm hướng nước gần nhất để quay về
                 double bestAngle = angle;
@@ -245,8 +254,12 @@ public class Crocodile {
                 } else {
                     targetAngle += Math.PI * 0.5;
                 }
-                x += Math.cos(angle) * moveSpeed * dt * 0.7;
-                y += Math.sin(angle) * moveSpeed * dt * 0.7;
+                double retX = x + Math.cos(angle) * moveSpeed * dt * 0.7;
+                double retY = y + Math.sin(angle) * moveSpeed * dt * 0.7;
+                if (!world.checkCollision(retX, retY, 18.0).collided) {
+                    x = retX;
+                    y = retY;
+                }
             }
 
             // Hiệu ứng bọt nước khi ở dưới nước
@@ -288,6 +301,8 @@ public class Crocodile {
     public int getMaxHealth() { return maxHealth; }
     public boolean isAlive() { return alive; }
     public void setAlive(boolean alive) { this.alive = alive; }
+    public boolean isExpAwarded() { return expAwarded; }
+    public void setExpAwarded(boolean expAwarded) { this.expAwarded = expAwarded; }
     public boolean isStalking() { return isStalking; }
     public boolean isLunging() { return isLunging; }
     public double getAnimTimer() { return animTimer; }

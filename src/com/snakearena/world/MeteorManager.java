@@ -39,6 +39,7 @@ public class MeteorManager {
         private double timer = 0.0;
         private double phaseDuration = Config.Meteor.WARNING_DURATION;
         private boolean impacted = false;
+        private boolean scarabsSpawned = false;
 
         public Meteor(double targetX, double targetY, double radius) {
             this.targetX = targetX;
@@ -55,6 +56,8 @@ public class MeteorManager {
         public double getY() { return y; }
         public double getRadius() { return radius; }
         public boolean isImpacted() { return impacted; }
+        public boolean isScarabsSpawned() { return scarabsSpawned; }
+        public void setScarabsSpawned(boolean scarabsSpawned) { this.scarabsSpawned = scarabsSpawned; }
 
         public double getProgress() {
             if (phaseDuration <= 0.0) return 1.0;

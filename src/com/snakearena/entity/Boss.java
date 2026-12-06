@@ -7,6 +7,7 @@ import com.snakearena.core.SoundManager;
 import com.snakearena.render.FloatingTextManager;
 import com.snakearena.render.ParticleSystem;
 import com.snakearena.world.ChunkManager;
+import com.snakearena.world.MeteorManager;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +71,8 @@ public class Boss {
     public enum SnakeSkillType {
         NONE,
         VENOM_VOLLEY,
-        COIL_DASH_WHIP
+        COIL_DASH_WHIP,
+        METEOR_RAIN
     }
 
     public static final Type[] STAGE_1_FOREST_BOSSES = { Type.BEAR, Type.GIANT_PYTHON };
@@ -164,6 +166,10 @@ public class Boss {
     // Riêng cho Boss Trăn Khổng Lồ & Thần Long: Hệ thống đốt thân Rope Physics cỡ lớn
     private final List<SnakeSegment> segments = new ArrayList<>();
 
+    // Trạng thái kỹ năng báo đòn riêng cho Boss Đại Dương (OCTOPUS & SWAMP_KING) & Boss Núi Lửa (VOID_DRAGON)
+    private final OceanBossSkills.State oceanSkillState = new OceanBossSkills.State();
+    private final VolcanoBossSkills.State volcanoSkillState = new VolcanoBossSkills.State();
+
     public Boss(Type type, double x, double y) {
         this.type = type;
         this.biome = getBiomeForType(type);
@@ -231,7 +237,7 @@ public class Boss {
             return null;
         }
         if (stageId == 3) {
-            return (level >= 2) ? Type.VOID_DRAGON : null;
+            return (level >= 3) ? Type.VOID_DRAGON : null;
         }
         // Map 1 (Forest): CHỈ có Boss hệ Rừng (Bạch Mao Hùng Lv.2, Thái Cổ Cự Trăn Lv.3)
         if (level == 2) return Type.BEAR;
@@ -263,15 +269,23 @@ public class Boss {
             this.snakeState = SnakeBossState.CHASE;
             this.snakeSkillType = SnakeSkillType.NONE;
             this.snakeSkillTime = 0.0;
+        } else {
+            this.oceanSkillState.reset();
         }
     }
 
     public void update(double dt, PlayerSnake player, ChunkManager world,
                        Camera camera, ParticleSystem particles, FloatingTextManager texts) {
-        update(dt, player, world, null, camera, particles, texts);
+        update(dt, player, world, null, null, camera, particles, texts);
     }
 
     public void update(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
+                       Camera camera, ParticleSystem particles, FloatingTextManager texts) {
+        update(dt, player, world, projectiles, null, camera, particles, texts);
+    }
+
+    public void update(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
+                       MeteorManager meteorManager,
                        Camera camera, ParticleSystem particles, FloatingTextManager texts) {
         if (!alive) return;
         animTimer += dt;
@@ -387,7 +401,7 @@ public class Boss {
         } else if (type == Type.SWAMP_KING) {
             updateSwampKing(dt, player, world, projectiles, camera, particles, texts, enraged);
         } else {
-            updateVoidDragon(dt, player, world, projectiles, camera, particles, texts, enraged);
+            updateVoidDragon(dt, player, world, projectiles, meteorManager, camera, particles, texts, enraged);
         }
     }
 
@@ -894,12 +908,13 @@ public class Boss {
     private void updatePython(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
                               Camera camera, ParticleSystem particles, FloatingTextManager texts, boolean enraged) {
         updateSnakeBoss(
-                dt, player, world, projectiles, camera, particles, texts, enraged,
+                dt, player, world, projectiles, null, camera, particles, texts, enraged,
                 Config.BossConfig.PYTHON_SPEED,
                 Config.BossConfig.PYTHON_DAMAGE,
                 22.0,
                 26.0,
-                "CU TRAN CAN DOC",
+                "CỰ TRĂN",
+                "CỰ TRĂN CẮN ĐỘC",
                 Config.BossConfig.PYTHON_VENOM_DAMAGE,
                 Config.BossConfig.PYTHON_VENOM_DOT_DAMAGE,
                 Config.BossConfig.PYTHON_TAIL_WHIP_DAMAGE
@@ -924,14 +939,28 @@ public class Boss {
     }
 
     private void updateVoidDragon(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
+                                  MeteorManager meteorManager,
                                   Camera camera, ParticleSystem particles, FloatingTextManager texts, boolean enraged) {
+        if (snakeState == SnakeBossState.CHASE) {
+            VolcanoBossSkills.tryCastWingGust(this, player, volcanoSkillState, dt, enraged, camera, particles, texts);
+        }
+        // Vệt lửa / tro bay ra từ cánh & gai lưng khi Thần Long bay hoặc lướt
+        if (particles != null && !isRecovering() && stunTimer <= 0.0
+                && (snakeState == SnakeBossState.CHASE || snakeState == SnakeBossState.COIL_DASH)
+                && Math.random() < 0.35) {
+            double side = (Math.random() < 0.5 ? 1.0 : -1.0) * (18.0 + Math.random() * 14.0);
+            double perpX = -Math.sin(angle) * side;
+            double perpY = Math.cos(angle) * side;
+            particles.spawnTrapSparks(x + perpX - Math.cos(angle) * 14.0, y + perpY - Math.sin(angle) * 14.0);
+        }
         updateSnakeBoss(
-                dt, player, world, projectiles, camera, particles, texts, enraged,
+                dt, player, world, projectiles, meteorManager, camera, particles, texts, enraged,
                 Config.BossConfig.VOID_DRAGON_SPEED,
                 Config.BossConfig.VOID_DRAGON_DAMAGE,
                 24.0,
                 36.0,
-                "THAN LONG CAN QUET",
+                "THẦN LONG",
+                "THẦN LONG CÀN QUÉT",
                 Config.BossConfig.PYTHON_VENOM_DAMAGE + 8,
                 Config.BossConfig.PYTHON_VENOM_DOT_DAMAGE + 2,
                 Config.BossConfig.PYTHON_TAIL_WHIP_DAMAGE + 10
@@ -939,9 +968,10 @@ public class Boss {
     }
 
     private void updateSnakeBoss(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
+                                 MeteorManager meteorManager,
                                  Camera camera, ParticleSystem particles, FloatingTextManager texts, boolean enraged,
                                  double baseSpeed, int meleeDamage, double segDist, double meleeRange,
-                                 String biteLabel, int venomDmg, int dotDmg, int whipDmg) {
+                                 String bossPrefix, String biteLabel, int venomDmg, int dotDmg, int whipDmg) {
         if (segments.isEmpty()) return;
 
         double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
@@ -956,15 +986,23 @@ public class Boss {
                     targetAngle = Math.atan2(player.getY() - y, player.getX() - x);
                 }
 
-                // Kiểm tra kích hoạt chiêu thức đặc biệt (Gầm -> Bắn chùm độc HOẶC Quẫy đuôi + Lướt)
+                // Kiểm tra kích hoạt chiêu thức đặc biệt (Gầm -> Bắn chùm độc HOẶC Quẫy đuôi + Lướt HOẶC Mưa Thiên Thạch)
                 if (!player.isHidden()
                         && skillCooldown <= 0.0
                         && distToPlayer <= Config.BossConfig.PYTHON_SKILL_RANGE) {
                     boolean canVenom = mana >= Config.BossConfig.PYTHON_VENOM_MANA_COST;
                     boolean canDash = mana >= Config.BossConfig.PYTHON_DASH_MANA_COST;
+                    boolean canMeteor = (type == Type.VOID_DRAGON && meteorManager != null
+                            && mana >= Config.CreatureBalance.VOID_METEOR_MANA_COST);
                     SnakeSkillType chosen = SnakeSkillType.NONE;
 
-                    if (canVenom && canDash) {
+                    if (type == Type.VOID_DRAGON && meteorManager != null && snakeSkillCycle % 3 == 2) {
+                        if (canMeteor) {
+                            chosen = SnakeSkillType.METEOR_RAIN;
+                            snakeSkillCycle++;
+                        }
+                        // Nếu chưa đủ 45 MP: giữ nguyên chosen = NONE để tiếp tục đuổi và chờ đủ Mana cho Mưa Thiên Thạch
+                    } else if (canVenom && canDash) {
                         if (distToPlayer > 290.0) {
                             chosen = SnakeSkillType.VENOM_VOLLEY;
                         } else if (distToPlayer < 165.0) {
@@ -975,6 +1013,8 @@ public class Boss {
                                     : SnakeSkillType.COIL_DASH_WHIP;
                         }
                         snakeSkillCycle++;
+                    } else if (canMeteor) {
+                        chosen = SnakeSkillType.METEOR_RAIN;
                     } else if (canVenom) {
                         chosen = SnakeSkillType.VENOM_VOLLEY;
                     } else if (canDash) {
@@ -993,9 +1033,11 @@ public class Boss {
                         lockedTargetX = player.getX();
                         lockedTargetY = player.getY();
                         if (texts != null) {
-                            String roarTxt = (chosen == SnakeSkillType.VENOM_VOLLEY)
-                                    ? "CU TRAN GAM RU - PHUN CHUM DOC!"
-                                    : "CU TRAN GAM RU - QUAY DUOI LUOT!";
+                            String roarTxt = switch (chosen) {
+                                case VENOM_VOLLEY -> bossPrefix + " GẦM RÚ - PHUN CHÙM ĐỘC!";
+                                case METEOR_RAIN -> bossPrefix + " GẦM RÚ - TRIỆU HỒI THIÊN THẠCH!";
+                                default -> bossPrefix + " GẦM RÚ - QUẪY ĐUÔI LƯỚT!";
+                            };
                             texts.spawn(x, y - 84, roarTxt, COLOR_PYTHON_ROAR_TEXT, 1.3, 15);
                         }
                         SoundManager.playEagle();
@@ -1060,7 +1102,12 @@ public class Boss {
                 segments.get(0).angle = angle;
 
                 if (snakeSkillTime >= roarDur) {
-                    if (snakeSkillType == SnakeSkillType.VENOM_VOLLEY) {
+                    if (snakeSkillType == SnakeSkillType.METEOR_RAIN) {
+                        mana = Math.max(0.0, mana - Config.CreatureBalance.VOID_METEOR_MANA_COST);
+                        VolcanoBossSkills.castMeteorRain(this, player, meteorManager, enraged, camera, particles, texts);
+                        skillCooldown = Config.BossConfig.PYTHON_SKILL_COOLDOWN;
+                        enterRecoveryState();
+                    } else if (snakeSkillType == SnakeSkillType.VENOM_VOLLEY) {
                         mana = Math.max(0.0, mana - Config.BossConfig.PYTHON_VENOM_MANA_COST);
                         fireSnakeVenomVolley(projectiles, enraged, venomDmg, dotDmg,
                                 Config.BossConfig.PYTHON_VENOM_SPEED, particles, texts);
@@ -1132,7 +1179,7 @@ public class Boss {
                         if (camera != null) camera.shake(15.0);
                         if (texts != null) {
                             texts.spawn(player.getX(), player.getY() - 36,
-                                    "CU TRAN LUOT CAN (-" + meleeDamage + " HP)!",
+                                    bossPrefix + " LƯỚT CẮN (-" + meleeDamage + " HP)!",
                                     COLOR_BEAR_BITE_TEXT, 2.0, 16);
                         }
                     }
@@ -1192,7 +1239,7 @@ public class Boss {
             particles.spawnPoisonSplash(mouthX, mouthY);
         }
         if (texts != null) {
-            texts.spawn(x, y - 82, "PHUN CHUM DOC TO!", COLOR_PYTHON_VENOM_TEXT, 1.4, 15);
+            texts.spawn(x, y - 82, "PHUN CHÙM ĐỘC TỐ!", COLOR_PYTHON_VENOM_TEXT, 1.4, 15);
         }
         SoundManager.playVenomSpit();
     }
@@ -1231,7 +1278,7 @@ public class Boss {
                         player.getY() + Math.sin(pushAng) * 38.0);
                 if (texts != null) {
                     texts.spawn(player.getX(), player.getY() - 36,
-                            "QUAY DUOI CHAN DONG (-" + dmg + " HP)!",
+                            "QUẪY ĐUÔI CHẤN ĐỘNG (-" + dmg + " HP)!",
                             COLOR_PYTHON_WHIP_TEXT, 1.8, 16);
                 }
                 if (camera != null) camera.shake(12.0);
@@ -1276,6 +1323,7 @@ public class Boss {
                 this.recoveryTimer = 0.0;
                 this.actionState = BossActionState.ACTIVE;
                 this.isCharging = false;
+                this.oceanSkillState.reset();
             }
         }
     }
@@ -1291,145 +1339,14 @@ public class Boss {
 
     private void updateSwampKing(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
                                  Camera camera, ParticleSystem particles, FloatingTextManager texts, boolean enraged) {
-        double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
-
-        if (player.isHidden()) {
-            isCharging = false;
-            if (Math.random() < 0.02) {
-                angle += (Math.random() - 0.5) * 1.5;
-            }
-            double spd = Config.BossConfig.SWAMP_KING_SPEED * 0.6;
-            moveWithCollision(world, Math.cos(angle) * spd * dt, Math.sin(angle) * spd * dt, 26.0);
-            return;
-        }
-
-        if (distToPlayer < 480.0) {
-            angle = Math.atan2(player.getY() - y, player.getX() - x);
-
-            // Kỹ năng tầm trung: Sóng Thủy Triều Độc -> nghỉ 2.0s hồi Mana
-            if (distToPlayer > 115.0 && distToPlayer < 380.0
-                    && skillCooldown <= 0.0 && mana >= Config.BossConfig.SWAMP_KING_WAVE_MANA_COST) {
-                mana = Math.max(0.0, mana - Config.BossConfig.SWAMP_KING_WAVE_MANA_COST);
-                skillCooldown = Config.BossConfig.SWAMP_KING_SKILL_COOLDOWN;
-                if (projectiles != null) {
-                    int count = enraged ? 4 : 3;
-                    for (int i = 0; i < count; i++) {
-                        double offset = (i - (count - 1) * 0.5) * 0.24;
-                        projectiles.add(new PoisonBolt(
-                                x + Math.cos(angle) * 30.0,
-                                y + Math.sin(angle) * 30.0,
-                                angle + offset, 330.0, true,
-                                Config.BossConfig.SWAMP_KING_WAVE_DAMAGE, 4, 1.25));
-                    }
-                }
-                if (particles != null) particles.spawnWaterBubble(x, y);
-                if (texts != null) {
-                    texts.spawn(x, y - 42, "HAI LONG SONG TRIEU!", COLOR_OCEAN_SKILL_TEXT, 1.5, 16);
-                }
-                SoundManager.playVenomSpit();
-                enterRecoveryState();
-                return;
-            }
-
-            isCharging = distToPlayer < 280.0;
-            double spd = isCharging ? (enraged ? Config.BossConfig.SWAMP_KING_SPEED * 1.4 : Config.BossConfig.SWAMP_KING_SPEED * 1.15)
-                                    : Config.BossConfig.SWAMP_KING_SPEED;
-
-            moveWithCollision(world, Math.cos(angle) * spd * dt, Math.sin(angle) * spd * dt, 26.0);
-
-            // Đòn ngoạm xé càn quét (Death Roll Snap) -> nghỉ 2.0s hồi Mana
-            if (distToPlayer < 46.0 && attackCooldown <= 0) {
-                if (player.takeDamage(Config.BossConfig.SWAMP_KING_DAMAGE, camera)) {
-                    attackCooldown = 1.6;
-                    mana = Math.max(0.0, mana - 20.0);
-                    if (texts != null) {
-                        texts.spawn(player.getX(), player.getY() - 36,
-                                "HAI LONG QUET SONG (-" + Config.BossConfig.SWAMP_KING_DAMAGE + " HP)!",
-                                COLOR_OCEAN_SKILL_TEXT, 2.2, 17);
-                    }
-                    if (particles != null) {
-                        particles.spawnWaterBubble(x, y);
-                        particles.spawnTrapSparks(x, y);
-                    }
-                    SoundManager.playHit();
-                    if (camera != null) camera.shake(16.0);
-                    enterRecoveryState();
-                }
-            }
-        }
+        OceanBossSkills.updateSwampKing(this, oceanSkillState, dt, player, world, projectiles,
+                camera, particles, texts, enraged);
     }
 
     private void updateOctopus(double dt, PlayerSnake player, ChunkManager world, List<PoisonBolt> projectiles,
                                Camera camera, ParticleSystem particles, FloatingTextManager texts, boolean enraged) {
-        double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
-
-        if (player.isHidden()) {
-            isCharging = false;
-            if (Math.random() < 0.02) {
-                angle += (Math.random() - 0.5) * 1.5;
-            }
-            double spd = Config.BossConfig.OCTOPUS_SPEED * 0.6;
-            moveWithCollision(world, Math.cos(angle) * spd * dt, Math.sin(angle) * spd * dt, 26.0);
-            return;
-        }
-
-        if (distToPlayer < 520.0) {
-            angle = Math.atan2(player.getY() - y, player.getX() - x);
-
-            // Kỹ năng Phun Mực Độc 4 hướng -> nghỉ 2.0s hồi Mana
-            if (distToPlayer > 110.0 && distToPlayer < 360.0
-                    && skillCooldown <= 0.0 && mana >= Config.BossConfig.OCTOPUS_INK_MANA_COST) {
-                mana = Math.max(0.0, mana - Config.BossConfig.OCTOPUS_INK_MANA_COST);
-                skillCooldown = Config.BossConfig.OCTOPUS_SKILL_COOLDOWN;
-                if (projectiles != null) {
-                    int bolts = enraged ? 5 : 3;
-                    for (int i = 0; i < bolts; i++) {
-                        double offset = (i - (bolts - 1) * 0.5) * 0.28;
-                        projectiles.add(new PoisonBolt(
-                                x + Math.cos(angle) * 28.0,
-                                y + Math.sin(angle) * 28.0,
-                                angle + offset, 310.0, true,
-                                Config.BossConfig.OCTOPUS_INK_DAMAGE, 3, 1.25));
-                    }
-                }
-                if (particles != null) {
-                    particles.spawnPoisonSplash(x, y);
-                    particles.spawnWaterBubble(x, y);
-                }
-                if (texts != null) {
-                    texts.spawn(x, y - 42, "BACH TUOC PHUN MUC DOC!", COLOR_OCTO_SKILL_TEXT, 1.5, 16);
-                }
-                SoundManager.playVenomSpit();
-                enterRecoveryState();
-                return;
-            }
-
-            isCharging = distToPlayer < 260.0;
-            double spd = isCharging ? (enraged ? Config.BossConfig.OCTOPUS_SPEED * 1.45 : Config.BossConfig.OCTOPUS_SPEED * 1.2)
-                                    : Config.BossConfig.OCTOPUS_SPEED;
-
-            moveWithCollision(world, Math.cos(angle) * spd * dt, Math.sin(angle) * spd * dt, 26.0);
-
-            // Đòn quất xúc tu -> nghỉ 2.0s hồi Mana
-            if (distToPlayer < 48.0 && attackCooldown <= 0) {
-                if (player.takeDamage(Config.BossConfig.OCTOPUS_DAMAGE, camera)) {
-                    attackCooldown = 1.6;
-                    mana = Math.max(0.0, mana - 20.0);
-                    if (texts != null) {
-                        texts.spawn(player.getX(), player.getY() - 36,
-                                "BACH TUOC QUAT XUC TU (-" + Config.BossConfig.OCTOPUS_DAMAGE + " HP)!",
-                                COLOR_OCTO_SKILL_TEXT, 2.2, 17);
-                    }
-                    if (particles != null) {
-                        particles.spawnPoisonSplash(x, y);
-                        particles.spawnWaterBubble(x, y);
-                    }
-                    SoundManager.playHit();
-                    if (camera != null) camera.shake(14.0);
-                    enterRecoveryState();
-                }
-            }
-        }
+        OceanBossSkills.updateOctopus(this, oceanSkillState, dt, player, world, projectiles,
+                camera, particles, texts, enraged);
     }
 
     public String getName() {
@@ -1438,9 +1355,21 @@ public class Boss {
             case GIANT_PYTHON -> "THÁI CỔ CỰ TRĂN (BOSS LV.3)";
             case OCTOPUS -> "BẠCH TUỘC CỰ ĐẠI (BOSS ĐẠI DƯƠNG)";
             case SWAMP_KING -> "HẢI LONG CỰ THẦN (BOSS ĐẠI DƯƠNG)";
-            case VOID_DRAGON -> "HƯ KHÔNG THẦN LONG (BOSS LV.5)";
+            case VOID_DRAGON -> "HƯ KHÔNG THẦN LONG (BOSS NÚI LỬA)";
         };
     }
+
+    // Các helper giao tiếp gọn với OceanBossSkills & CreatureEffectsRenderer
+    void consumeMana(double amount) { this.mana = Math.max(0.0, this.mana - amount); }
+    void setSkillCooldown(double cd) { this.skillCooldown = cd; }
+    void setAttackCooldown(double cd) { this.attackCooldown = cd; }
+    void setCharging(boolean charging) { this.isCharging = charging; }
+    boolean moveWithCollisionPublic(ChunkManager world, double sx, double sy, double r) {
+        return moveWithCollision(world, sx, sy, r);
+    }
+    public boolean isOceanWindup() { return oceanSkillState.isWindup(); }
+    public double getOceanWindupProgress() { return oceanSkillState.getWindupProgress(); }
+    public boolean isOceanSurging() { return oceanSkillState.isSurging(); }
 
     public Type getType() { return type; }
     public BiomeType getBiome() { return biome; }

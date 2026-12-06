@@ -56,12 +56,20 @@ public class Snake {
     protected double poisonTickTimer = 0.0;
     protected int poisonDmgPerTick = 0;
     protected double lavaTickTimer = 0.0;
+    protected double lavaIframeTimer = 0.0;
     protected double burnFlashTimer = 0.0;
     protected boolean burning = false;
+    protected double slowTimer = 0.0;
+    protected double slowMultiplier = 1.0;
+    protected double turtleCurrentResistTimer = 0.0;
+
+    private final java.util.Set<Object> dashHitTargets =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     protected double slitherTime = 0.0;
     protected double invulnerableTimer = 0.0;
     protected boolean hidden = false;
+    protected double revealTimer = 0.0;
     protected boolean inWater = false;
     protected boolean alive = true;
     protected boolean expAwarded = false;
@@ -107,9 +115,21 @@ public class Snake {
         if (healDelayTimer > 0) {
             healDelayTimer -= dt;
         }
+        if (slowTimer > 0) {
+            slowTimer = Math.max(0.0, slowTimer - dt);
+            if (slowTimer <= 0.0) {
+                slowMultiplier = 1.0;
+            }
+        }
+        if (turtleCurrentResistTimer > 0.0) {
+            turtleCurrentResistTimer = Math.max(0.0, turtleCurrentResistTimer - dt);
+        }
 
         // 1. Kiểm tra trạng thái môi trường (Bụi rậm / Hang đá ngụy trang & Hồ nước)
-        hidden = world.isInsideBush(x, y);
+        if (revealTimer > 0.0) {
+            revealTimer = Math.max(0.0, revealTimer - dt);
+        }
+        hidden = (revealTimer <= 0.0) && world.isInsideBush(x, y);
         inWater = world.isInWater(x, y);
 
         // Hồi phục HP liên tục theo dt (bộ đệm healBuffer mượt, không nhảy giật theo giây)
@@ -175,6 +195,7 @@ public class Snake {
             dashTimer -= dt;
             if (dashTimer <= 0) {
                 isDashing = false;
+                dashHitTargets.clear();
             }
         }
         if (dashCooldownTimer > 0) {
@@ -222,25 +243,37 @@ public class Snake {
             angle += Math.signum(diff) * turnStep;
         }
 
-        // 4. Di chuyển đầu rắn (tích hợp dòng chảy biển theo hướng bơi + trượt cạnh vật cản)
+        // 4. Di chuyển đầu rắn (tích hợp dòng chảy biển nhẹ nhàng, kháng dòng khi Dash/Sprint)
         double currentMult = 1.0;
         double currentPushX = 0.0;
         double currentPushY = 0.0;
         com.snakearena.world.CurrentZone zone = world.getCurrentZoneAt(x, y);
-        if (zone != null) {
+        if (zone != null && !isDashing) {
             double flowAngle = Math.atan2(zone.getDy(), zone.getDx());
             double headingCos = Math.cos(angle - flowAngle);
             if (zone.getSpeedMultiplier() >= 1.0f) {
-                currentMult = 1.0 + headingCos * 0.35; // Xuôi dòng +35%, ngược dòng -35%
+                // Xuôi dòng +30%, ngược dòng chỉ giảm nhẹ -15% để không bị khựng khó chịu
+                currentMult = (headingCos >= 0.0)
+                        ? (1.0 + headingCos * 0.30)
+                        : (1.0 + headingCos * 0.15);
             } else {
-                currentMult = 0.75 + headingCos * 0.15; // Vùng xoáy chậm, xuôi 0.90x, ngược 0.60x
+                // Vùng xoáy chậm: xuôi 0.96x, ngược 0.82x
+                currentMult = 0.89 + headingCos * 0.07;
             }
-            double pushSpeed = zone.getPushSpeed();
+            double pushScale = isSprinting ? 0.5 : 1.0;
+            if (turtleCurrentResistTimer > 0.0) {
+                pushScale *= 0.5;
+            }
+            double pushSpeed = zone.getPushSpeed() * pushScale;
             currentPushX = zone.getDx() * pushSpeed * dt;
             currentPushY = zone.getDy() * pushSpeed * dt;
         }
+        if (inWater && world.isInBubbleVent(x, y)) {
+            currentMult *= Config.Terrain.BUBBLE_VENT_SPEED_BOOST;
+            stamina = Math.min(maxStamina, stamina + Config.Terrain.BUBBLE_VENT_STAMINA_REGEN * dt);
+        }
 
-        double moveDist = speed * currentMult * dt;
+        double moveDist = speed * currentMult * slowMultiplier * dt;
         double stepX = Math.cos(angle) * moveDist + currentPushX;
         double stepY = Math.sin(angle) * moveDist + currentPushY;
 
@@ -286,10 +319,18 @@ public class Snake {
             isDashing = true;
             dashTimer = Config.SnakeConfig.DASH_DURATION;
             dashCooldownTimer = Config.SnakeConfig.DASH_COOLDOWN;
+            dashHitTargets.clear();
+            revealFor(2.5);
             SoundManager.playDash();
             return true;
         }
         return false;
+    }
+
+    /** Đảm bảo mỗi mục tiêu chỉ trúng sát thương 1 lần trong một cú Dash. */
+    public boolean tryRegisterDashHit(Object target) {
+        if (!isDashing || target == null) return false;
+        return dashHitTargets.add(target);
     }
 
     public void grow(int count) {
@@ -446,6 +487,22 @@ public class Snake {
         return false;
     }
 
+    public void restoreMana(double amount) {
+        if (amount > 0.0) {
+            this.mana = Math.min(this.maxMana, this.mana + amount);
+        }
+    }
+
+    public void restoreHealthFraction(double amount) {
+        if (!alive || amount <= 0.0 || health >= maxHealth) return;
+        healBuffer += amount;
+        int step = (int) (healBuffer + 1e-9);
+        if (step > 0) {
+            health = Math.min(maxHealth, health + step);
+            healBuffer = Math.max(0.0, healBuffer - step);
+        }
+    }
+
     public void inflictPoison(double duration, int dmgPerTick) {
         this.poisonTimer = Math.max(this.poisonTimer, duration);
         this.poisonDmgPerTick = dmgPerTick;
@@ -455,6 +512,28 @@ public class Snake {
     public void stun(double duration) {
         this.stunTimer = Math.max(this.stunTimer, duration);
     }
+
+    public void applySlow(double duration, double multiplier) {
+        if (duration <= 0.0) return;
+        double clampedMult = Math.max(0.25, Math.min(1.0, multiplier));
+        if (this.slowTimer > 0.0) {
+            this.slowTimer = Math.max(this.slowTimer, duration);
+            this.slowMultiplier = Math.min(this.slowMultiplier, clampedMult);
+        } else {
+            this.slowTimer = duration;
+            this.slowMultiplier = clampedMult;
+        }
+    }
+
+    public boolean isSlowed() { return slowTimer > 0.0; }
+    public double getSlowMultiplier() { return slowMultiplier; }
+
+    public void applyTurtleCurrentResist(double duration) {
+        if (duration > 0.0) {
+            this.turtleCurrentResistTimer = Math.max(this.turtleCurrentResistTimer, duration);
+        }
+    }
+    public boolean hasTurtleCurrentResist() { return turtleCurrentResistTimer > 0.0; }
 
     public void knockback(double pushX, double pushY) {
         this.x += pushX;
@@ -497,6 +576,10 @@ public class Snake {
     public double getInvulnerableTimer() { return invulnerableTimer; }
     public boolean isHidden() { return hidden; }
     public void setHidden(boolean hidden) { this.hidden = hidden; }
+    public void revealFor(double seconds) {
+        this.revealTimer = Math.max(this.revealTimer, seconds);
+        this.hidden = false;
+    }
     public boolean isHiddenInBush() { return hidden; }
     public void setHiddenInBush(boolean hiddenInBush) { this.hidden = hiddenInBush; }
 
@@ -509,10 +592,17 @@ public class Snake {
     }
     public double getLavaTickTimer() { return lavaTickTimer; }
     public void setLavaTickTimer(double lavaTickTimer) { this.lavaTickTimer = lavaTickTimer; }
+    public double getLavaIframeTimer() { return lavaIframeTimer; }
+    public void setLavaIframeTimer(double lavaIframeTimer) { this.lavaIframeTimer = lavaIframeTimer; }
     public boolean isInWater() { return inWater; }
     public void setInWater(boolean inWater) { this.inWater = inWater; }
     public void setSlitherTime(double t) { this.slitherTime = t; }
-    public void setDashing(boolean dashing) { this.isDashing = dashing; }
+    public void setDashing(boolean dashing) {
+        this.isDashing = dashing;
+        if (!dashing) {
+            dashHitTargets.clear();
+        }
+    }
     public boolean isPoisoned() { return poisonTimer > 0; }
     public boolean isExpAwarded() { return expAwarded; }
     public void setExpAwarded(boolean expAwarded) { this.expAwarded = expAwarded; }

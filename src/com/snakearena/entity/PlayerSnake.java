@@ -51,6 +51,7 @@ public class PlayerSnake extends Snake {
         }
 
         useMana(Config.SnakeConfig.VENOM_SPIT_MANA);
+        revealFor(2.5);
         venomCooldownTimer = 0.45; // Cooldown 0.45s
 
         double spawnX = x + Math.cos(angle) * 18.0;
@@ -88,6 +89,7 @@ public class PlayerSnake extends Snake {
         }
 
         useMana(Config.SnakeConfig.RATTLE_TAIL_MANA);
+        revealFor(2.5);
         rattleCooldownTimer = Config.SnakeConfig.RATTLE_TAIL_COOLDOWN;
 
         // Vị trí phát sóng từ đuôi rắn (hoặc tâm thân rắn)
@@ -124,11 +126,19 @@ public class PlayerSnake extends Snake {
             }
         }
 
-        // Tác động lên Boss Khổng Lồ
+        // Tác động lên Boss Khổng Lồ (kiểm tra cả đầu và toàn bộ đốt thân Boss dài)
         for (Boss boss : bosses) {
             if (!boss.isAlive()) continue;
-            double d = Math.hypot(boss.getX() - originX, boss.getY() - originY);
-            if (d < radius + 30.0) {
+            double minBossDist = Math.hypot(boss.getX() - originX, boss.getY() - originY);
+            if (boss.getSegments() != null) {
+                for (SnakeSegment bSeg : boss.getSegments()) {
+                    double segD = Math.hypot(bSeg.x - originX, bSeg.y - originY);
+                    if (segD < minBossDist) {
+                        minBossDist = segD;
+                    }
+                }
+            }
+            if (minBossDist < radius + 30.0) {
                 double pushAngle = Math.atan2(boss.getY() - originY, boss.getX() - originX);
                 boss.knockback(Math.cos(pushAngle) * 45.0, Math.sin(pushAngle) * 45.0);
                 boss.stun(1.5);

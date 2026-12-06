@@ -136,23 +136,35 @@ public class VerifyBossReworkTest {
             check(boss.getRecoveryTimer() == 0.0, t + " recoveryTimer reset to 0.0");
         }
 
-        // Kiểm tra thêm Boss Biển (OCTOPUS & SWAMP_KING) tự động vào 2.0s recovery ngay sau khi tung kỹ năng tầm trung
+        // Kiểm tra thêm Boss Biển (OCTOPUS & SWAMP_KING) có pha báo đòn (WINDUP) rồi mới bắn & vào 2.0s recovery
         {
             PlayerSnake p = new PlayerSnake(240.0, 0.0);
             setField(p, "evolutionLevel", 1);
             Boss octo = new Boss(Boss.Type.OCTOPUS, 0.0, 0.0);
             List<PoisonBolt> octoBolts = new ArrayList<>();
             octo.update(0.016, p, null, octoBolts, cam, ps, ft);
+            check(octo.isOceanWindup(), "OCTOPUS must enter windup telegraph before firing Ink Volley");
+            check(octoBolts.isEmpty(), "OCTOPUS must not fire before windup finishes");
+            for (int step = 0; step < 30; step++) {
+                octo.update(0.02, p, null, octoBolts, cam, ps, ft);
+                if (octo.isRecovering()) break;
+            }
             check(octoBolts.size() == 3, "OCTOPUS Ink Volley spawns 3 hostile bolts, got " + octoBolts.size());
+            check(octoBolts.get(0).getSlowDuration() > 0.0, "OCTOPUS Ink Volley bolts must apply slow");
             check(octo.isRecovering() && Math.abs(octo.getRecoveryTimer() - 2.0) < 0.05,
-                    "OCTOPUS must immediately enter 2.0s recovery after casting Ink Volley");
+                    "OCTOPUS must enter 2.0s recovery after casting Ink Volley");
 
             Boss swamp = new Boss(Boss.Type.SWAMP_KING, 0.0, 0.0);
             List<PoisonBolt> swampBolts = new ArrayList<>();
             swamp.update(0.016, p, null, swampBolts, cam, ps, ft);
+            check(swamp.isOceanWindup(), "SWAMP_KING must enter windup telegraph before Hydro Surge");
+            for (int step = 0; step < 60; step++) {
+                swamp.update(0.02, p, null, swampBolts, cam, ps, ft);
+                if (swamp.isRecovering()) break;
+            }
             check(swampBolts.size() == 3, "SWAMP_KING Hydro Volley spawns 3 hostile bolts, got " + swampBolts.size());
             check(swamp.isRecovering() && Math.abs(swamp.getRecoveryTimer() - 2.0) < 0.05,
-                    "SWAMP_KING must immediately enter 2.0s recovery after casting Hydro Surge Volley");
+                    "SWAMP_KING must enter 2.0s recovery after finishing Hydro Surge");
         }
 
         System.out.println("[PASS] Test 1: All 5 Bosses enforce exact 2.0s (2000ms) stationary Mana recovery!");
@@ -515,8 +527,12 @@ public class VerifyBossReworkTest {
         g.dispose();
 
         File outFile = new File(ARTIFACT_DIR, "boss_snake_and_recovery_preview.png");
-        ImageIO.write(sheet, "png", outFile);
-        System.out.println("Saved preview: " + outFile.getAbsolutePath());
+        if (outFile.getParentFile() != null && outFile.getParentFile().isDirectory()) {
+            ImageIO.write(sheet, "png", outFile);
+            System.out.println("Saved preview: " + outFile.getAbsolutePath());
+        } else {
+            System.out.println("Skipped preview save (directory not present): " + ARTIFACT_DIR);
+        }
 
         // Benchmark drawBoss(GIANT_PYTHON) khi đang ROAR_WINDUP + COIL_DASH + RECOVERING
         Boss benchPy = new Boss(Boss.Type.GIANT_PYTHON, 0, 0);
