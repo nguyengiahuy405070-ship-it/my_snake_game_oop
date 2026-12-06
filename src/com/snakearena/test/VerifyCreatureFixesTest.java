@@ -3,18 +3,25 @@ package com.snakearena.test;
 import com.snakearena.core.Camera;
 import com.snakearena.core.Config;
 import com.snakearena.core.GamePanel;
+import com.snakearena.entity.AISnake;
 import com.snakearena.entity.Boss;
 import com.snakearena.entity.Crocodile;
 import com.snakearena.entity.PlayerSnake;
 import com.snakearena.entity.PoisonBolt;
+import com.snakearena.render.AssetManager;
 import com.snakearena.render.FloatingTextManager;
+import com.snakearena.render.LayeredRenderer;
+import com.snakearena.render.OceanEcosystemRenderer;
 import com.snakearena.render.ParticleSystem;
+import com.snakearena.render.VoidDragonAnimations;
 import com.snakearena.stage.Stage;
 import com.snakearena.stage.StageRegistry;
 import com.snakearena.world.Chunk;
 import com.snakearena.world.ChunkManager;
 import com.snakearena.world.MeteorManager;
 import com.snakearena.world.WorldProp;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -325,6 +332,141 @@ public class VerifyCreatureFixesTest {
         System.out.println("[PASS] Test 6: Map 3 VOLCANO_SHELTER hiding & +4 HP/s healing verified");
     }
 
+    private static void testVoidDragonSpritesAndRender() {
+        AssetManager.loadAssets();
+        check(VoidDragonAnimations.isAvailable(), "VoidDragonAnimations must be available after AssetManager.loadAssets()");
+
+        for (int i = 0; i < 6; i++) {
+            BufferedImage flyR = VoidDragonAnimations.getFlyingFrame(i, true);
+            BufferedImage flyL = VoidDragonAnimations.getFlyingFrame(i, false);
+            BufferedImage crawlR = VoidDragonAnimations.getCrawlFrame(i, true);
+            BufferedImage crawlL = VoidDragonAnimations.getCrawlFrame(i, false);
+            check(flyR != null && flyR.getWidth() > 40 && flyR.getHeight() > 40, "flyR frame " + i + " must be non-null");
+            check(flyL != null && flyL.getWidth() == flyR.getWidth(), "flyL frame " + i + " must match width");
+            check(crawlR != null && crawlR.getWidth() > 40 && crawlR.getHeight() > 40, "crawlR frame " + i + " must be non-null");
+            check(crawlL != null && crawlL.getWidth() == crawlR.getWidth(), "crawlL frame " + i + " must match width");
+        }
+        check(VoidDragonAnimations.getIdleFrame() != null, "idleFrame must be non-null");
+        check(VoidDragonAnimations.getChargeFrame() != null, "chargeFrame must be non-null");
+        check(VoidDragonAnimations.getAttackFrame() != null, "attackFrame must be non-null");
+        check(VoidDragonAnimations.getUltFrame() != null, "ultFrame must be non-null");
+        check(VoidDragonAnimations.getExhaustedFrame() != null, "exhaustedFrame must be non-null");
+
+        ChunkManager volcano = new ChunkManager(3);
+        Boss dragon = volcano.createBossForStage(Boss.Type.VOID_DRAGON, 0.0, 0.0);
+        check(dragon != null && dragon.getType() == Boss.Type.VOID_DRAGON, "ChunkManager(3) must spawn VOID_DRAGON");
+
+        PlayerSnake player = new PlayerSnake(dragon.getX() + 260.0, dragon.getY());
+        List<PoisonBolt> bolts = new ArrayList<>();
+        MeteorManager mm = new MeteorManager();
+        Camera cam = new Camera(1280, 720);
+        cam.follow(dragon.getX(), dragon.getY(), 0.0, 1.0);
+        ParticleSystem ps = new ParticleSystem();
+        FloatingTextManager ft = new FloatingTextManager();
+
+        BufferedImage canvas = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = canvas.createGraphics();
+        LayeredRenderer renderer = new LayeredRenderer();
+
+        for (int step = 0; step < 180; step++) {
+            dragon.update(0.05, player, volcano, bolts, mm, cam, ps, ft);
+            mm.update(0.05, StageRegistry.get(3), player, List.of(player), cam, ps, ft);
+            BufferedImage frameR = VoidDragonAnimations.getCurrentFrame(dragon);
+            check(frameR != null, "VoidDragonAnimations.getCurrentFrame must never return null at step " + step);
+            renderer.drawBoss(g, cam, dragon);
+        }
+
+        // Verify left-facing flip works without null
+        dragon.setAngle(Math.PI);
+        check(VoidDragonAnimations.getCurrentFrame(dragon) != null, "Left-facing VoidDragon frame must be non-null");
+        renderer.drawBoss(g, cam, dragon);
+
+        g.dispose();
+        volcano.clear();
+        System.out.println("[PASS] Test 8: VOID_DRAGON sprites, left/right flip & LayeredRenderer drawBoss verified");
+    }
+
+    private static void testFanShotAndTailDamageReduction() {
+        // 1. Test chiêu W (Phun Quạt 3 cầu): khóa ở Lv.1-2, mở ở Lv.3, tốn 35 MP, bắn 3 cầu hình quạt
+        PlayerSnake p = new PlayerSnake(0.0, 0.0);
+        List<PoisonBolt> bolts = new ArrayList<>();
+        FloatingTextManager ft = new FloatingTextManager();
+        ParticleSystem ps = new ParticleSystem();
+
+        check(!p.shootFanVolley(bolts, ft, ps), "Fan volley [W] must be locked at Lv.1");
+        check(bolts.isEmpty(), "No bolts spawned when [W] locked");
+
+        p.addExp(Config.SnakeConfig.EXP_TO_LV2, 0, null, null);
+        check(p.getEvolutionLevel() == 2, "Player should be Lv.2");
+        check(!p.shootFanVolley(bolts, ft, ps), "Fan volley [W] must be locked at Lv.2");
+
+        p.addExp(Config.SnakeConfig.EXP_TO_LV3 - Config.SnakeConfig.EXP_TO_LV2, 0, null, null);
+        check(p.getEvolutionLevel() == 3, "Player should be Lv.3");
+
+        double mpBefore = p.getMana();
+        boolean fired = p.shootFanVolley(bolts, ft, ps);
+        check(fired, "Fan volley [W] must succeed at Lv.3 with full mana");
+        check(Math.abs((mpBefore - p.getMana()) - Config.SnakeConfig.FAN_SPIT_MANA) < 1e-6,
+                "Fan volley [W] must consume 35 MP");
+        check(bolts.size() == 3, "Fan volley [W] must spawn 3 PoisonBolts, got " + bolts.size());
+        check(p.getFanCooldownTimer() > 0.0, "Fan volley [W] must start cooldown timer");
+
+        // 2. Test giảm sát thương càng xa đầu rắn (100% ở đầu -> 35% ở chóp đuôi, rồi nhân Da Dày nếu Lv.3+)
+        PlayerSnake headVictim = new PlayerSnake(0.0, 0.0);
+        PlayerSnake tailVictim = new PlayerSnake(0.0, 0.0);
+        int headHp0 = headVictim.getHealth();
+        int tailHp0 = tailVictim.getHealth();
+        var tailSeg = tailVictim.getSegments().get(tailVictim.getSegments().size() - 1);
+
+        check(headVictim.takeDamageAt(100, headVictim.getX(), headVictim.getY(), null), "Head hit must apply");
+        check(tailVictim.takeDamageAt(100, tailSeg.x, tailSeg.y, null), "Tail hit must apply");
+
+        int headDmgTaken = headHp0 - headVictim.getHealth();
+        int tailDmgTaken = tailHp0 - tailVictim.getHealth();
+        check(headDmgTaken == 100, "Head hit at Lv.1 must take 100% (100), got " + headDmgTaken);
+        check(tailDmgTaken == 35, "Tail tip hit at Lv.1 must take 35% (35), got " + tailDmgTaken);
+        check(tailDmgTaken < headDmgTaken, "Tail damage must be significantly lower than head damage");
+
+        System.out.println("[PASS] Test 9: Fan volley [W] (Lv.3, 35MP, 3 bolts) & tail-distance damage reduction verified");
+    }
+
+    private static void testSharkAIAndRender() {
+        ChunkManager ocean = new ChunkManager(2);
+        AISnake shark = new AISnake(0.0, 0.0, AISnake.Role.HUNTER);
+        PlayerSnake p = new PlayerSnake(220.0, 0.0);
+        ParticleSystem ps = new ParticleSystem();
+        List<com.snakearena.entity.Prey> preys = new ArrayList<>();
+
+        check(shark.getSharkState() == AISnake.SharkState.PATROL, "Shark must start in PATROL");
+
+        // Bước đầu phát hiện player -> STALK
+        shark.updateAI(0.05, ocean, preys, p, ps);
+        check(shark.getSharkState() == AISnake.SharkState.STALK, "Shark must enter STALK when player in aggro radius");
+
+        // Đưa player vào tầm gần -> LUNGE (windup -> dash) -> COOLDOWN
+        p.teleportTo(shark.getX() + 95.0, shark.getY());
+        boolean sawWindup = false, sawDash = false, sawCooldown = false;
+        Camera cam = new Camera(1280, 720);
+        cam.follow(shark.getX(), shark.getY(), 0.0, 1.0);
+        BufferedImage canvas = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = canvas.createGraphics();
+
+        for (int i = 0; i < 45; i++) {
+            shark.updateAI(0.05, ocean, preys, p, ps);
+            if (shark.isSharkLungeWindup()) sawWindup = true;
+            if (shark.isSharkLungeDashing()) sawDash = true;
+            if (shark.getSharkState() == AISnake.SharkState.COOLDOWN) sawCooldown = true;
+            OceanEcosystemRenderer.drawShark(g, cam, shark);
+        }
+        g.dispose();
+        ocean.clear();
+
+        check(sawWindup, "Shark must enter LUNGE windup (~0.35s)");
+        check(sawDash, "Shark must enter LUNGE dash");
+        check(sawCooldown, "Shark must enter COOLDOWN (~0.9s) after lunge");
+        System.out.println("[PASS] Test 10: Shark 4-state AI (PATROL -> STALK -> LUNGE -> COOLDOWN) & articulated drawShark verified");
+    }
+
     public static void main(String[] args) throws Exception {
         testVolcanoStageOptionAAndVictory();
         testDashHitsOncePerDash();
@@ -333,6 +475,9 @@ public class VerifyCreatureFixesTest {
         testVoidDragonMeteorRainAndText();
         testVolcanoHealingShelter();
         testVoidDragonSkillCycleWaitAndRattleTailSegments();
+        testVoidDragonSpritesAndRender();
+        testFanShotAndTailDamageReduction();
+        testSharkAIAndRender();
         System.out.println("ALL CREATURE FIXES TESTS PASSED!");
         System.exit(0);
     }

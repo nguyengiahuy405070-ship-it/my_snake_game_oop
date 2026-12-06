@@ -445,6 +445,46 @@ public class Snake {
         }
     }
 
+    /**
+     * Tính sát thương theo vị trí đốt thân trúng đòn:
+     * Đầu rắn (ratio = 0) nhận 100%, càng về chóp đuôi (ratio = 1) giảm tuyến tính còn 35%.
+     */
+    public int calcPositionalDamage(int dmg, int segmentIndex) {
+        if (segments == null || segments.size() <= 1) return dmg;
+        int maxIdx = Math.max(1, segments.size() - 1);
+        double ratio = Math.max(0.0, Math.min(1.0, (double) segmentIndex / maxIdx));
+        double mult = 1.0 - 0.65 * ratio;
+        return Math.max(1, (int) Math.round(dmg * mult));
+    }
+
+    /**
+     * Tìm chỉ số đốt thân rắn gần tọa độ va chạm (hitX, hitY) nhất.
+     */
+    public int findClosestSegmentIndex(double hitX, double hitY) {
+        if (segments == null || segments.isEmpty()) return 0;
+        int bestIdx = 0;
+        double bestDistSq = Double.MAX_VALUE;
+        for (int i = 0; i < segments.size(); i++) {
+            SnakeSegment seg = segments.get(i);
+            double dx = seg.x - hitX;
+            double dy = seg.y - hitY;
+            double dSq = dx * dx + dy * dy;
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    public boolean takeDamage(int dmg, int segmentIndex, Camera camera) {
+        return takeDamage(calcPositionalDamage(dmg, segmentIndex), camera);
+    }
+
+    public boolean takeDamageAt(int dmg, double hitX, double hitY, Camera camera) {
+        return takeDamage(dmg, findClosestSegmentIndex(hitX, hitY), camera);
+    }
+
     public boolean takeDamage(int dmg, Camera camera) {
         if (invulnerableTimer > 0) return false;
 

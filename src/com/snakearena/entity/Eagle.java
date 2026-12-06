@@ -190,7 +190,7 @@ public class Eagle {
                                 if (snake.isPlayer()) {
                                     dmg = Math.max(1, (int) Math.round(dmg * com.snakearena.stage.StageRegistry.get(stageId).getAerialDamageMultiplier(player)));
                                 }
-                                if (snake.takeDamage(dmg, camera)) {
+                                if (snake.takeDamageAt(dmg, groundX, groundY, camera)) {
                                     hitAny = true;
                                     if (texts != null) {
                                         if (snake.isPlayer()) {

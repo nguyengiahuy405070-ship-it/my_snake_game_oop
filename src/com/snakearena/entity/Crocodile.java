@@ -144,7 +144,7 @@ public class Crocodile {
                 jawOpen = 1.0;
 
                 // Gây sát thương lên người chơi
-                if (player.takeDamage(attackDamage, camera)) {
+                if (player.takeDamageAt(attackDamage, x, y, camera)) {
                     jawOpen = 0.1; // Cắn sập hàm / chích cực mạnh!
                     if (texts != null) {
                         String hitLabel = isScorpion

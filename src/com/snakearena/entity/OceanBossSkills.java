@@ -140,7 +140,7 @@ public final class OceanBossSkills {
             boss.moveWithCollisionPublic(world, Math.cos(aim) * spd * dt, Math.sin(aim) * spd * dt, 26.0);
 
             if (distToPlayer < 48.0 && boss.getAttackCooldown() <= 0.0) {
-                if (player.takeDamage(Config.BossConfig.OCTOPUS_DAMAGE, camera)) {
+                if (player.takeDamageAt(Config.BossConfig.OCTOPUS_DAMAGE, boss.getX(), boss.getY(), camera)) {
                     boss.setAttackCooldown(1.6);
                     boss.consumeMana(20.0);
                     if (texts != null) {
@@ -224,7 +224,7 @@ public final class OceanBossSkills {
 
             if (!player.isHidden() && !st.surgeHitPlayer && distToPlayer < 52.0) {
                 st.surgeHitPlayer = true;
-                if (player.takeDamage(Config.BossConfig.SWAMP_KING_WAVE_DAMAGE, camera)) {
+                if (player.takeDamageAt(Config.BossConfig.SWAMP_KING_WAVE_DAMAGE, boss.getX(), boss.getY(), camera)) {
                     double pushAng = Math.atan2(player.getY() - boss.getY(), player.getX() - boss.getX());
                     double push = Config.CreatureBalance.SWAMP_KING_SURGE_KNOCKBACK;
                     player.knockback(Math.cos(pushAng) * push, Math.sin(pushAng) * push);
@@ -284,7 +284,7 @@ public final class OceanBossSkills {
             boss.moveWithCollisionPublic(world, Math.cos(aim) * spd * dt, Math.sin(aim) * spd * dt, 26.0);
 
             if (distToPlayer < 46.0 && boss.getAttackCooldown() <= 0.0) {
-                if (player.takeDamage(Config.BossConfig.SWAMP_KING_DAMAGE, camera)) {
+                if (player.takeDamageAt(Config.BossConfig.SWAMP_KING_DAMAGE, boss.getX(), boss.getY(), camera)) {
                     boss.setAttackCooldown(1.6);
                     boss.consumeMana(20.0);
                     if (texts != null) {

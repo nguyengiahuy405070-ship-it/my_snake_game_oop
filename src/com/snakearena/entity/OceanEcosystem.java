@@ -399,7 +399,7 @@ public class OceanEcosystem {
 
     private void applyElectricShock(ElectricJellyfish j, PlayerSnake player, Camera camera,
                                     ParticleSystem particles, FloatingTextManager texts) {
-        if (player.takeDamage(Config.OceanCreatures.JELLYFISH_DAMAGE, camera)) {
+        if (player.takeDamageAt(Config.OceanCreatures.JELLYFISH_DAMAGE, j.x, j.y, camera)) {
             player.stun(Config.OceanCreatures.JELLYFISH_STUN);
             player.useMana(Config.OceanCreatures.JELLYFISH_MANA_DRAIN);
             if (particles != null) particles.spawnTrapSparks(player.getX(), player.getY());
@@ -495,7 +495,7 @@ public class OceanEcosystem {
                 if (pf.state == Pufferfish.State.PUFFED) {
                     if (distToPlayer < 30.0 && pf.contactCooldown <= 0.0) {
                         pf.contactCooldown = 1.2;
-                        if (player.takeDamage(Config.OceanCreatures.PUFFERFISH_DAMAGE, camera)) {
+                        if (player.takeDamageAt(Config.OceanCreatures.PUFFERFISH_DAMAGE, player.getX(), player.getY(), camera)) {
                             player.inflictPoison(Config.OceanCreatures.PUFFERFISH_DOT_DURATION, Config.OceanCreatures.PUFFERFISH_DOT_DMG);
                             double pushAng = Math.atan2(player.getY() - pf.y, player.getX() - pf.x);
                             player.knockback(Math.cos(pushAng) * 35.0, Math.sin(pushAng) * 35.0);

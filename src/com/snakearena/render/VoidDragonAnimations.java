@@ -10,7 +10,8 @@ import java.io.InputStream;
 
 /**
  * Quản lý hoạt ảnh sprite 16-bit cho Boss Màn 3: Hư Không Thần Long (VOID_DRAGON).
- * Nạp từ src/assets/boss/void_dragon_sheet.png (3 hàng x 6 cột), khử nền magenta/góc ảnh,
+ * Ưu tiên nạp bộ sprite tách nền sạch từ src/assets/boss/dragon/ (dragon_*.png),
+ * fallback về src/assets/boss/void_dragon_sheet.png (3 hàng x 6 cột) nếu thiếu file lẻ,
  * pre-bake bản lật trái/phải và các trạng thái Zero-GC.
  */
 public final class VoidDragonAnimations {
@@ -18,19 +19,21 @@ public final class VoidDragonAnimations {
     private static boolean available = false;
 
     public static final double VOID_DRAGON_SCALE = 0.88;
-    private static final int ROWS = 3;
-    private static final int COLS = 6;
+    private static final int SHEET_ROWS = 3;
+    private static final int SHEET_COLS = 6;
+    private static final int DRAGON_FRAMES = 5;
 
-    private static final BufferedImage[] flyingRight = new BufferedImage[COLS];
-    private static final BufferedImage[] flyingLeft = new BufferedImage[COLS];
-    private static final BufferedImage[] crawlRight = new BufferedImage[COLS];
-    private static final BufferedImage[] crawlLeft = new BufferedImage[COLS];
+    private static int activeFrameCount = DRAGON_FRAMES;
+    private static final BufferedImage[] flyingRight = new BufferedImage[SHEET_COLS];
+    private static final BufferedImage[] flyingLeft = new BufferedImage[SHEET_COLS];
+    private static final BufferedImage[] crawlRight = new BufferedImage[SHEET_COLS];
+    private static final BufferedImage[] crawlLeft = new BufferedImage[SHEET_COLS];
 
-    private static BufferedImage idleFrame;
-    private static BufferedImage chargeFrame;
-    private static BufferedImage attackFrame;
-    private static BufferedImage ultFrame;
-    private static BufferedImage exhaustedFrame;
+    private static BufferedImage idleRight, idleLeft;
+    private static BufferedImage chargeRight, chargeLeft;
+    private static BufferedImage attackRight, attackLeft;
+    private static BufferedImage ultRight, ultLeft;
+    private static BufferedImage exhaustedRight, exhaustedLeft;
 
     private VoidDragonAnimations() {}
 
@@ -38,16 +41,60 @@ public final class VoidDragonAnimations {
         if (initialized) return;
         initialized = true;
 
+        boolean loadedIndividual = loadIndividualSprites();
+        if (!loadedIndividual) {
+            loadFromSheetFallback();
+        }
+
+        available = (flyingRight[0] != null && crawlRight[0] != null
+                && idleRight != null && chargeRight != null
+                && attackRight != null && ultRight != null && exhaustedRight != null);
+    }
+
+    private static boolean loadIndividualSprites() {
+        for (int i = 0; i < DRAGON_FRAMES; i++) {
+            BufferedImage side = scaleImage(loadDragonAsset("dragon_slither_side_" + i + ".png"), VOID_DRAGON_SCALE);
+            BufferedImage front = scaleImage(loadDragonAsset("dragon_slither_front_" + i + ".png"), VOID_DRAGON_SCALE);
+            if (side == null || front == null) {
+                return false;
+            }
+            flyingRight[i] = side;
+            flyingLeft[i] = flipHorizontal(side);
+            crawlRight[i] = front;
+            crawlLeft[i] = flipHorizontal(front);
+        }
+
+        idleRight = scaleImage(loadDragonAsset("dragon_idle.png"), VOID_DRAGON_SCALE);
+        chargeRight = scaleImage(loadDragonAsset("dragon_charge.png"), VOID_DRAGON_SCALE);
+        attackRight = scaleImage(loadDragonAsset("dragon_spit.png"), VOID_DRAGON_SCALE);
+        ultRight = scaleImage(loadDragonAsset("dragon_meteor.png"), VOID_DRAGON_SCALE);
+        exhaustedRight = scaleImage(loadDragonAsset("dragon_recover.png"), VOID_DRAGON_SCALE);
+
+        if (idleRight == null || chargeRight == null || attackRight == null
+                || ultRight == null || exhaustedRight == null) {
+            return false;
+        }
+
+        idleLeft = flipHorizontal(idleRight);
+        chargeLeft = flipHorizontal(chargeRight);
+        attackLeft = flipHorizontal(attackRight);
+        ultLeft = flipHorizontal(ultRight);
+        exhaustedLeft = flipHorizontal(exhaustedRight);
+
+        activeFrameCount = DRAGON_FRAMES;
+        return true;
+    }
+
+    private static void loadFromSheetFallback() {
         BufferedImage sheet = loadSheet();
         if (sheet == null) {
-            available = false;
             return;
         }
 
-        int cellW = Math.max(1, sheet.getWidth() / COLS);
-        int cellH = Math.max(1, sheet.getHeight() / ROWS);
+        int cellW = Math.max(1, sheet.getWidth() / SHEET_COLS);
+        int cellH = Math.max(1, sheet.getHeight() / SHEET_ROWS);
 
-        for (int c = 0; c < COLS; c++) {
+        for (int c = 0; c < SHEET_COLS; c++) {
             flyingRight[c] = processCell(sheet.getSubimage(c * cellW, 0, cellW, cellH));
             flyingLeft[c] = flipHorizontal(flyingRight[c]);
 
@@ -55,13 +102,19 @@ public final class VoidDragonAnimations {
             crawlLeft[c] = flipHorizontal(crawlRight[c]);
         }
 
-        idleFrame = processCell(sheet.getSubimage(0, cellH * 2, cellW, cellH));
-        chargeFrame = processCell(sheet.getSubimage(cellW, cellH * 2, cellW, cellH));
-        attackFrame = processCell(sheet.getSubimage(cellW * 2, cellH * 2, cellW, cellH));
-        ultFrame = processCell(sheet.getSubimage(cellW * 3, cellH * 2, cellW, cellH));
-        exhaustedFrame = processCell(sheet.getSubimage(cellW * 4, cellH * 2, cellW, cellH));
+        idleRight = processCell(sheet.getSubimage(0, cellH * 2, cellW, cellH));
+        chargeRight = processCell(sheet.getSubimage(cellW, cellH * 2, cellW, cellH));
+        attackRight = processCell(sheet.getSubimage(cellW * 2, cellH * 2, cellW, cellH));
+        ultRight = processCell(sheet.getSubimage(cellW * 3, cellH * 2, cellW, cellH));
+        exhaustedRight = processCell(sheet.getSubimage(cellW * 4, cellH * 2, cellW, cellH));
 
-        available = (flyingRight[0] != null);
+        idleLeft = flipHorizontal(idleRight);
+        chargeLeft = flipHorizontal(chargeRight);
+        attackLeft = flipHorizontal(attackRight);
+        ultLeft = flipHorizontal(ultRight);
+        exhaustedLeft = flipHorizontal(exhaustedRight);
+
+        activeFrameCount = SHEET_COLS;
     }
 
     public static boolean isAvailable() {
@@ -71,39 +124,39 @@ public final class VoidDragonAnimations {
 
     public static BufferedImage getFlyingFrame(int index, boolean facingRight) {
         if (!initialized) init();
-        int idx = Math.floorMod(index, COLS);
+        int idx = Math.floorMod(index, activeFrameCount);
         return facingRight ? flyingRight[idx] : flyingLeft[idx];
     }
 
     public static BufferedImage getCrawlFrame(int index, boolean facingRight) {
         if (!initialized) init();
-        int idx = Math.floorMod(index, COLS);
+        int idx = Math.floorMod(index, activeFrameCount);
         return facingRight ? crawlRight[idx] : crawlLeft[idx];
     }
 
     public static BufferedImage getIdleFrame() {
         if (!initialized) init();
-        return idleFrame;
+        return idleRight;
     }
 
     public static BufferedImage getChargeFrame() {
         if (!initialized) init();
-        return chargeFrame;
+        return chargeRight;
     }
 
     public static BufferedImage getAttackFrame() {
         if (!initialized) init();
-        return attackFrame;
+        return attackRight;
     }
 
     public static BufferedImage getUltFrame() {
         if (!initialized) init();
-        return ultFrame;
+        return ultRight;
     }
 
     public static BufferedImage getExhaustedFrame() {
         if (!initialized) init();
-        return exhaustedFrame;
+        return exhaustedRight;
     }
 
     public static BufferedImage getCurrentFrame(Boss boss) {
@@ -114,20 +167,63 @@ public final class VoidDragonAnimations {
         Boss.SnakeBossState sState = boss.getSnakeState();
 
         if (boss.getStunTimer() > 0.0 || boss.isRecovering()) {
-            return exhaustedFrame;
+            return facingRight ? exhaustedRight : exhaustedLeft;
         }
         if (sState == Boss.SnakeBossState.ROAR_WINDUP) {
-            return (boss.getSnakeSkillType() == Boss.SnakeSkillType.METEOR_RAIN) ? ultFrame : chargeFrame;
+            if (boss.getSnakeSkillType() == Boss.SnakeSkillType.METEOR_RAIN) {
+                return facingRight ? ultRight : ultLeft;
+            }
+            return facingRight ? chargeRight : chargeLeft;
         }
         if (sState == Boss.SnakeBossState.VENOM_SPIT) {
-            return attackFrame;
+            return facingRight ? attackRight : attackLeft;
         }
-        if (sState == Boss.SnakeBossState.COIL_DASH) {
-            int idx = (int) (boss.getAnimTimer() * 10.0);
-            return getCrawlFrame(idx, facingRight);
+        if (sState == Boss.SnakeBossState.COIL_DASH || sState == Boss.SnakeBossState.CHASE) {
+            double sin = Math.sin(boss.getAngle());
+            double cos = Math.cos(boss.getAngle());
+            int idx = (int) (boss.getAnimTimer() * (sState == Boss.SnakeBossState.COIL_DASH ? 10.0 : 7.5));
+            if (Math.abs(sin) > 0.70 && Math.abs(cos) < 0.65) {
+                return getCrawlFrame(idx, facingRight);
+            }
+            return getFlyingFrame(idx, facingRight);
         }
-        int idx = (int) (boss.getAnimTimer() * 7.5);
-        return getFlyingFrame(idx, facingRight);
+        return facingRight ? idleRight : idleLeft;
+    }
+
+    private static BufferedImage loadDragonAsset(String name) {
+        try (InputStream is = VoidDragonAnimations.class.getResourceAsStream("/assets/boss/dragon/" + name)) {
+            if (is != null) {
+                BufferedImage img = ImageIO.read(is);
+                if (img != null) return img;
+            }
+        } catch (Exception ignored) {}
+
+        String[] filePaths = {
+                "src/assets/boss/dragon/" + name,
+                "assets/boss/dragon/" + name
+        };
+        for (String p : filePaths) {
+            File f = new File(p);
+            if (f.exists()) {
+                try {
+                    BufferedImage img = ImageIO.read(f);
+                    if (img != null) return img;
+                } catch (Exception ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static BufferedImage scaleImage(BufferedImage src, double scale) {
+        if (src == null) return null;
+        int targetW = Math.max(1, (int) Math.round(src.getWidth() * scale));
+        int targetH = Math.max(1, (int) Math.round(src.getHeight() * scale));
+        BufferedImage res = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = res.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(src, 0, 0, targetW, targetH, null);
+        g.dispose();
+        return res;
     }
 
     private static BufferedImage loadSheet() {

@@ -18,6 +18,7 @@ import java.util.List;
  */
 public class PlayerSnake extends Snake {
     private double venomCooldownTimer = 0.0;
+    private double fanCooldownTimer = 0.0;
     private double rattleCooldownTimer = 0.0;
 
     public PlayerSnake(double x, double y) {
@@ -32,6 +33,7 @@ public class PlayerSnake extends Snake {
     public void update(double dt, ChunkManager world, ParticleSystem particles) {
         super.update(dt, world, particles);
         if (venomCooldownTimer > 0) venomCooldownTimer -= dt;
+        if (fanCooldownTimer > 0) fanCooldownTimer -= dt;
         if (rattleCooldownTimer > 0) rattleCooldownTimer -= dt;
     }
 
@@ -61,6 +63,45 @@ public class PlayerSnake extends Snake {
         SoundManager.playVenomSpit();
         if (particles != null) {
             particles.spawnPoisonBubble(spawnX, spawnY);
+        }
+        return true;
+    }
+
+    /**
+     * Chiêu mới [W] - Mở khóa từ Cấp 3: Bắn đồng thời 3 quả cầu hình quạt (-18°, 0°, +18°).
+     */
+    public boolean shootFanVolley(List<PoisonBolt> bolts, FloatingTextManager texts, ParticleSystem particles) {
+        if (!alive || stunTimer > 0) return false;
+        if (evolutionLevel < 3) {
+            if (texts != null) {
+                texts.spawn(x, y - 24, "YÊU CẦU CẤP 3!", new Color(251, 146, 60), 1.0, 13);
+            }
+            return false;
+        }
+        if (fanCooldownTimer > 0) return false;
+
+        if (mana < Config.SnakeConfig.FAN_SPIT_MANA) {
+            if (texts != null) {
+                texts.spawn(x, y - 24, "KHÔNG ĐỦ MANA!", new Color(248, 113, 113), 0.8, 13);
+            }
+            return false;
+        }
+
+        useMana(Config.SnakeConfig.FAN_SPIT_MANA);
+        revealFor(2.5);
+        fanCooldownTimer = Config.SnakeConfig.FAN_SPIT_COOLDOWN;
+
+        double spawnX = x + Math.cos(angle) * 18.0;
+        double spawnY = y + Math.sin(angle) * 18.0;
+        double spreadRad = Math.toRadians(Config.SnakeConfig.FAN_SPIT_SPREAD_DEG);
+        for (int i = -1; i <= 1; i++) {
+            double shotAngle = angle + i * spreadRad;
+            bolts.add(new PoisonBolt(spawnX, spawnY, shotAngle, Config.SnakeConfig.VENOM_SPIT_SPEED));
+        }
+
+        SoundManager.playVenomSpit();
+        if (particles != null) {
+            particles.spawnPoisonSplash(spawnX, spawnY);
         }
         return true;
     }
@@ -182,5 +223,6 @@ public class PlayerSnake extends Snake {
     }
 
     public double getVenomCooldownTimer() { return venomCooldownTimer; }
+    public double getFanCooldownTimer() { return fanCooldownTimer; }
     public double getRattleCooldownTimer() { return rattleCooldownTimer; }
 }

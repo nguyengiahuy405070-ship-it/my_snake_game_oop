@@ -40,7 +40,7 @@ public final class VolcanoBossSkills {
             state.wingGustCooldown = enraged ? 3.5 : 4.8;
             double pushAngle = Math.atan2(player.getY() - boss.getY(), player.getX() - boss.getX());
             player.knockback(Math.cos(pushAngle) * 140.0, Math.sin(pushAngle) * 140.0);
-            if (player.takeDamage(22, camera)) {
+            if (player.takeDamageAt(22, boss.getX(), boss.getY(), camera)) {
                 if (texts != null) {
                     texts.spawn(player.getX(), player.getY() - 34,
                             "CUỒNG PHONG THẦN LONG (-22 HP)!", COLOR_WING_GUST_TEXT, 1.6, 15);

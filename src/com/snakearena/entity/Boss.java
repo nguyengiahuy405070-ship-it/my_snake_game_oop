@@ -750,7 +750,7 @@ public class Boss {
         double maxHalfArcRad = Math.toRadians(Config.BossConfig.BEAR_BITE_ARC_DEG);
 
         if (!player.isHidden() && dist <= Config.BossConfig.BEAR_BITE_RADIUS && Math.abs(angleDiff) <= maxHalfArcRad) {
-            if (player.takeDamage(Config.BossConfig.BEAR_DAMAGE, camera)) {
+            if (player.takeDamageAt(Config.BossConfig.BEAR_DAMAGE, player.getX(), player.getY(), camera)) {
                 if (texts != null) {
                     texts.spawn(player.getX(), player.getY() - 36,
                             "GAU TAP (-" + Config.BossConfig.BEAR_DAMAGE + " HP)",
@@ -794,7 +794,7 @@ public class Boss {
 
         // 2. Gây sát thương nặng và đẩy lùi (Knockback)
         if (hitPlayer && !player.isHidden()) {
-            if (player.takeDamage(Config.BossConfig.BEAR_SLAM_DAMAGE, camera)) {
+            if (player.takeDamageAt(Config.BossConfig.BEAR_SLAM_DAMAGE, slamEpicenterX, slamEpicenterY, camera)) {
                 double pushAngle = Math.atan2(player.getY() - slamEpicenterY, player.getX() - slamEpicenterX);
                 double pushDist = Config.BossConfig.BEAR_SLAM_KNOCKBACK_FORCE;
                 player.knockback(Math.cos(pushAngle) * pushDist, Math.sin(pushAngle) * pushDist);
@@ -1055,7 +1055,7 @@ public class Boss {
 
                 // Tấn công cắn cận chiến -> Chuyển sang 2s nghỉ hồi Mana
                 if (!player.isHidden() && distToPlayer < meleeRange && attackCooldown <= 0.0) {
-                    if (player.takeDamage(meleeDamage, camera)) {
+                    if (player.takeDamageAt(meleeDamage, x, y, camera)) {
                         attackCooldown = 1.6;
                         skillCooldown = Math.max(skillCooldown, 0.8);
                         if (texts != null) {
@@ -1172,7 +1172,7 @@ public class Boss {
 
                 double newDist = Math.hypot(player.getX() - x, player.getY() - y);
                 if (!player.isHidden() && !snakeDashHitPlayer && newDist < meleeRange + 10.0) {
-                    if (player.takeDamage(meleeDamage, camera)) {
+                    if (player.takeDamageAt(meleeDamage, x, y, camera)) {
                         snakeDashHitPlayer = true;
                         GamePanel.triggerHitStop(0.05);
                         SoundManager.playHit();
@@ -1272,7 +1272,7 @@ public class Boss {
 
         double dist = Math.hypot(player.getX() - whipX, player.getY() - whipY);
         if (!player.isHidden() && dist <= radius) {
-            if (player.takeDamage(dmg, camera)) {
+            if (player.takeDamageAt(dmg, whipX, whipY, camera)) {
                 double pushAng = Math.atan2(player.getY() - whipY, player.getX() - whipX);
                 player.teleportTo(player.getX() + Math.cos(pushAng) * 38.0,
                         player.getY() + Math.sin(pushAng) * 38.0);

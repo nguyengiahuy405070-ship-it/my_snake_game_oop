@@ -112,6 +112,10 @@ public class Config {
         public static final int VENOM_DOT_DMG = 6;             // Rút 6 HP mỗi 0.5s
         public static final double VENOM_DOT_DURATION = 3.5;   // Kéo dài 3.5s (tổng cộng 42 DoT)
 
+        public static final int FAN_SPIT_MANA = 35;            // [Lv.3] Phun quạt 3 cầu tốn 35 Mana
+        public static final double FAN_SPIT_COOLDOWN = 1.4;    // Hồi chiêu 1.4s
+        public static final double FAN_SPIT_SPREAD_DEG = 18.0; // Góc lệch -18°, 0°, +18°
+
         public static final int RATTLE_TAIL_MANA = 35;         // [Lv.2] Rung đuôi tốn 35 Mana
         public static final double RATTLE_TAIL_RADIUS = 180.0; // Bán kính sóng xung kích
         public static final double RATTLE_TAIL_COOLDOWN = 2.5; // Hồi chiêu 2.5s

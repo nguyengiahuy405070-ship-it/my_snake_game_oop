@@ -2,10 +2,13 @@ package com.snakearena.render;
 
 import com.snakearena.core.Camera;
 import com.snakearena.core.Config;
+import com.snakearena.entity.AISnake;
 import com.snakearena.entity.OceanEcosystem;
 import com.snakearena.entity.PlayerSnake;
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
@@ -205,5 +208,126 @@ public final class OceanEcosystemRenderer {
             g.setColor(new Color(56, 189, 248));
             g.fillRect(bx, by, (int) Math.round(barW * ratio), 3);
         }
+    }
+
+    /**
+     * Vẽ Cá Mập Map 2 với thân uốn sóng sin theo tốc độ bơi, vệt sóng chữ V phía sau,
+     * và cảnh báo đỏ mờ khi lấy đà chuẩn bị lao cắn (LUNGE windup).
+     */
+    public static void drawShark(Graphics2D g, Camera camera, AISnake shark) {
+        if (shark == null || camera == null) return;
+        Point2D.Double pos = camera.worldToScreen(shark.getX(), shark.getY());
+        AffineTransform old = g.getTransform();
+        Stroke oldStroke = g.getStroke();
+        g.translate(pos.x, pos.y);
+        g.rotate(shark.getAngle());
+
+        double phase = shark.getSwimPhase();
+        boolean windup = shark.isSharkLungeWindup();
+        boolean dashing = shark.isSharkLungeDashing();
+        double amp = dashing ? 1.55 : (windup ? 0.55 : 1.0);
+
+        // Độ lệch sóng sin dọc theo thân cá mập (đầu lắc nhẹ -> thân giữa -> cuống đuôi -> vây đuôi)
+        double headOff = Math.sin(phase) * 2.0 * amp;
+        double midOff = Math.sin(phase - 1.1) * 4.5 * amp;
+        double pedOff = Math.sin(phase - 2.1) * 8.5 * amp;
+        double tailTipOff = Math.sin(phase - 3.0) * 14.0 * amp;
+
+        // 1. Cảnh báo chuẩn bị lao cắn (LUNGE windup): đường chỉ hướng mờ + nháy đỏ ở mũi
+        if (windup) {
+            double pulse = 0.5 + 0.5 * Math.sin(shark.getSlitherTime() * 24.0);
+            g.setColor(new Color(239, 68, 68, (int) (75 + pulse * 85)));
+            g.setStroke(RING_STROKE);
+            g.drawLine(36, (int) headOff, 145, 0);
+            g.fillOval(30, (int) headOff - 7, 14, 14);
+        }
+
+        // 2. Vệt sóng trắng chữ V & bọt nước phía sau đuôi khi bơi nhanh / lao táp
+        if (shark.getSpeed() > 88.0 || dashing) {
+            int wakeAlpha = dashing ? 175 : 110;
+            g.setColor(new Color(224, 242, 254, wakeAlpha));
+            g.setStroke(RING_STROKE);
+            g.drawLine(-28, (int) (pedOff - 6), -66 - (dashing ? 18 : 0), (int) (tailTipOff - 22));
+            g.drawLine(-28, (int) (pedOff + 6), -66 - (dashing ? 18 : 0), (int) (tailTipOff + 22));
+            g.drawArc(-62, (int) (-14 + tailTipOff * 0.7), 38, 28, 130, 100);
+        }
+
+        // 3. Vây đuôi cá mập (Caudal Fin) quẫy nhịp nhàng theo sóng sin
+        g.setColor(new Color(30, 41, 59));
+        int[] tailX = { -26, -54, -44, -52 };
+        int[] tailY = { (int) pedOff, (int) (-18 + tailTipOff), (int) tailTipOff, (int) (15 + tailTipOff) };
+        g.fillPolygon(tailX, tailY, 4);
+        g.setColor(new Color(51, 65, 85));
+        int[] tailInX = { -26, -51, -43, -49 };
+        int[] tailInY = { (int) pedOff, (int) (-15 + tailTipOff), (int) tailTipOff, (int) (12 + tailTipOff) };
+        g.fillPolygon(tailInX, tailInY, 4);
+
+        // 4. Hai vây ngực (Pectoral Fins) xòe rộng theo nhịp bơi
+        int finFlex = (int) Math.round(Math.sin(phase - 0.5) * 3.0 * amp);
+        g.setColor(new Color(51, 65, 85));
+        g.fillPolygon(new int[]{ -2, -18, 8 }, new int[]{ (int) (-10 + midOff * 0.5), -28 - finFlex, (int) (-10 + midOff * 0.5) }, 3);
+        g.fillPolygon(new int[]{ -2, -18, 8 }, new int[]{ (int) (10 + midOff * 0.5), 28 + finFlex, (int) (10 + midOff * 0.5) }, 3);
+        g.setColor(new Color(30, 41, 59));
+        g.drawPolygon(new int[]{ -2, -18, 8 }, new int[]{ (int) (-10 + midOff * 0.5), -28 - finFlex, (int) (-10 + midOff * 0.5) }, 3);
+        g.drawPolygon(new int[]{ -2, -18, 8 }, new int[]{ (int) (10 + midOff * 0.5), 28 + finFlex, (int) (10 + midOff * 0.5) }, 3);
+
+        // 5. Thân cá mập chia khớp uốn lượn mượt (đuôi sau -> thân giữa -> đầu)
+        // Khớp cuống đuôi
+        g.setColor(new Color(15, 23, 42));
+        g.fillOval(-36, (int) (pedOff - 9), 26, 18);
+        g.setColor(new Color(51, 65, 85));
+        g.fillOval(-34, (int) (pedOff - 8), 24, 16);
+
+        // Khớp thân giữa
+        g.setColor(new Color(15, 23, 42));
+        g.fillOval(-20, (int) (midOff - 14), 40, 28);
+        g.setColor(new Color(51, 65, 85));
+        g.fillOval(-18, (int) (midOff - 13), 38, 26);
+
+        // Khớp đầu + mõm nhọn
+        g.setColor(new Color(15, 23, 42));
+        g.fillOval(4, (int) (headOff - 14), 38, 28);
+        g.setColor(new Color(51, 65, 85));
+        g.fillOval(6, (int) (headOff - 13), 35, 26);
+
+        // Bụng sáng màu bạc (Countershading)
+        g.setColor(new Color(226, 232, 240));
+        g.fillOval(-16, (int) (midOff - 3), 48, 11);
+
+        // 6. Vây lưng cá mập (Dorsal Fin)
+        g.setColor(new Color(30, 41, 59));
+        g.fillPolygon(new int[]{ -4, -15, 9 }, new int[]{ (int) midOff, (int) (-19 + midOff * 0.6), (int) midOff }, 3);
+        g.setColor(new Color(71, 85, 105));
+        g.fillPolygon(new int[]{ -3, -13, 8 }, new int[]{ (int) midOff, (int) (-17 + midOff * 0.6), (int) midOff }, 3);
+
+        // 7. 3 khe mang & hàm răng mở rộng khi lao táp
+        g.setColor(new Color(15, 23, 42));
+        for (int i = 0; i < 3; i++) {
+            g.drawLine(4 + i * 4, (int) (headOff - 8), 2 + i * 4, (int) (headOff - 2));
+            g.drawLine(4 + i * 4, (int) (headOff + 8), 2 + i * 4, (int) (headOff + 2));
+        }
+        int jawSpread = dashing ? 6 : (windup ? 4 : 3);
+        g.setColor(Color.WHITE);
+        for (int i = 0; i < 4; i++) {
+            g.drawLine(24 + i * 3, (int) (headOff - jawSpread), 26 + i * 3, (int) (headOff - 1));
+            g.drawLine(24 + i * 3, (int) (headOff + jawSpread), 26 + i * 3, (int) (headOff + 1));
+        }
+
+        // 8. Đôi mắt săn mồi
+        g.setColor(new Color(15, 23, 42));
+        g.fillOval(19, (int) (headOff - 10), 6, 5);
+        g.fillOval(19, (int) (headOff + 5), 6, 5);
+        g.setColor((windup || dashing) ? new Color(251, 146, 60) : new Color(239, 68, 68));
+        g.fillOval(20, (int) (headOff - 9), 4, 3);
+        g.fillOval(20, (int) (headOff + 6), 4, 3);
+
+        Composite oldComp = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, LayeredRenderer.TINT_ALPHA_CREATURE));
+        g.setColor(LayeredRenderer.COLOR_UNDERWATER_TINT);
+        g.fillOval(-38, (int) (midOff - 18), 82, 36);
+        g.setComposite(oldComp);
+
+        g.setStroke(oldStroke);
+        g.setTransform(old);
     }
 }

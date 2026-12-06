@@ -476,7 +476,7 @@ public class VolcanoEcosystem {
                 // Kẹp càng cận chiến
                 if (aggro && dist < 46.0 && c.attackCooldown <= 0.0) {
                     c.attackCooldown = 1.8;
-                    if (player.takeDamage(Config.VolcanoCreatures.CRAB_DAMAGE, camera)) {
+                    if (player.takeDamageAt(Config.VolcanoCreatures.CRAB_DAMAGE, c.x, c.y, camera)) {
                         double pushAng = Math.atan2(player.getY() - c.y, player.getX() - c.x);
                         double k = Config.VolcanoCreatures.CRAB_KNOCKBACK;
                         player.knockback(Math.cos(pushAng) * k, Math.sin(pushAng) * k);

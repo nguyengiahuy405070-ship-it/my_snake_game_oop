@@ -54,8 +54,9 @@ public class VerifyNewCreaturesTest {
         int hpBefore = p.getHealth();
         eco.update(0.016, p, null, bolts, cam, ps, ft);
         check(!p.isDashing(), "Charging ElectricJellyfish must interrupt player Dash even on body segment");
-        check(p.getHealth() == hpBefore - Config.OceanCreatures.JELLYFISH_DAMAGE,
-                "Jellyfish shock must deal " + Config.OceanCreatures.JELLYFISH_DAMAGE + " dmg");
+        int expectedShockDmg = p.calcPositionalDamage(Config.OceanCreatures.JELLYFISH_DAMAGE, p.getSegments().size() - 1);
+        check(p.getHealth() == hpBefore - expectedShockDmg,
+                "Jellyfish shock must deal " + expectedShockDmg + " dmg");
         check(p.getMana() <= manaBefore - Config.OceanCreatures.JELLYFISH_MANA_DRAIN + 1e-6,
                 "Jellyfish shock must drain " + Config.OceanCreatures.JELLYFISH_MANA_DRAIN + " mana");
         check(p.getStunTimer() > 0.0, "Jellyfish shock must stun player");
@@ -83,7 +84,7 @@ public class VerifyNewCreaturesTest {
                 "Weakened Jellyfish must take 1.25x damage (20 -> 25), got " + (jHpBefore - jelly.getHealth()));
 
         jelly.takeDamage(999, ft, ps);
-        p.takeDamage(30, null);
+        p.takeEnvironmentalDamage(30);
         int hpPreKill = p.getHealth();
         double manaPreKill = p.getMana();
         int expPreKill = p.getEnergy();

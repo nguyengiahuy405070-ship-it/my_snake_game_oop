@@ -751,7 +751,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             // Rắn AI săn người chơi: cắn trực tiếp vào đầu nếu bắt kịp và người chơi không ẩn nấp
             double distHead = Math.hypot(player.getX() - ai.getX(), player.getY() - ai.getY());
             if (distHead < 20.0 && !player.isHidden()) {
-                if (player.takeDamage(Config.SnakeConfig.AI_BITE_DAMAGE, camera)) {
+                if (player.takeDamageAt(Config.SnakeConfig.AI_BITE_DAMAGE, ai.getX(), ai.getY(), camera)) {
                     texts.spawn(player.getX(), player.getY() - 30, "⚔ BỊ RẮN SĂN CẮN TRÚNG (-" + Config.SnakeConfig.AI_BITE_DAMAGE + " HP)!", new Color(239, 68, 68), 1.8, 16);
                     ai.setTargetAngle(ai.getAngle() + Math.PI * 0.75); // Bật lùi sau khi cắn
                 }
@@ -817,7 +817,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                         }
                     }
                     if (pHit) {
-                        if (player.takeDamage(bolt.getDamage(), camera)) {
+                        if (player.takeDamageAt(bolt.getDamage(), bolt.getX(), bolt.getY(), camera)) {
                             if (bolt.getDotDamage() > 0) {
                                 player.inflictPoison(2.5, bolt.getDotDamage());
                             }
@@ -1157,6 +1157,9 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             } else if (code == KeyEvent.VK_Q) {
                 // Chiêu 1: PHUN ĐỘC (Venom Spit)
                 player.shootVenomSpit(poisonBolts, texts, particles);
+            } else if (code == KeyEvent.VK_W) {
+                // Chiêu [W] Cấp 3: PHUN QUẠT 3 CẦU ĐỘC (-18°, 0°, +18°)
+                player.shootFanVolley(poisonBolts, texts, particles);
             } else if (code == KeyEvent.VK_E || code == KeyEvent.VK_F) {
                 // Chiêu 2: RUNG ĐUÔI (Rattle Tail Shockwave)
                 if (player.rattleTail(aiSnakes, bosses, preys, crocodiles, particles, texts, camera)) {
@@ -1169,8 +1172,8 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                 pauseMenuIndex = 0;
             }
 
-            // Hỗ trợ điều khiển bằng phím mũi tên / WASD
-            if (code == KeyEvent.VK_UP || code == KeyEvent.VK_W) {
+            // Hỗ trợ điều khiển bằng phím mũi tên (W đã dành cho chiêu Phun Quạt Lv.3)
+            if (code == KeyEvent.VK_UP) {
                 player.setTargetAngle(-Math.PI / 2);
                 useMouse = false;
             } else if (code == KeyEvent.VK_DOWN || code == KeyEvent.VK_S) {

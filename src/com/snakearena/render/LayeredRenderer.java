@@ -1332,6 +1332,15 @@ public class LayeredRenderer {
                 int bsw = Math.round(bossFootW * SHADOW_WIDTH_RATIO);
                 int bsh = Math.max(6, Math.round(bsw * SHADOW_HEIGHT_RATIO));
                 drawCachedShadow(g, pos.x, pos.y + 6, bsw, bsh, isWater);
+            } else if (b.getType() == Boss.Type.VOID_DRAGON || b.getType() == Boss.Type.GIANT_PYTHON) {
+                if (!camera.isVisible(b.getX(), b.getY(), 360)) continue;
+                if (b.getType() == Boss.Type.GIANT_PYTHON) {
+                    Point2D.Double sPos = camera.worldToScreen(b.getX() + offX, b.getY() + offY + 14.0);
+                    drawCachedShadow(g, sPos.x, sPos.y, 108, 36, isWater);
+                }
+                if (b.getSnakeState() == Boss.SnakeBossState.ROAR_WINDUP && b.getStunTimer() <= 0.0) {
+                    drawSnakeBossTelegraph(g, camera, b);
+                }
             } else {
                 if (!camera.isVisible(b.getX(), b.getY(), 360)) continue;
                 int bossSegFootW = Math.round(BOSS_BODY_WIDTH);
@@ -2809,89 +2818,8 @@ public class LayeredRenderer {
 
 
     private void drawShark(Graphics2D g, Camera camera, AISnake shark) {
+        OceanEcosystemRenderer.drawShark(g, camera, shark);
         Point2D.Double pos = camera.worldToScreen(shark.getX(), shark.getY());
-        AffineTransform old = g.getTransform();
-        g.translate(pos.x, pos.y);
-        g.rotate(shark.getAngle());
-
-        double swimWave = Math.sin(shark.getSlitherTime() * 8.0);
-        double tailWag = swimWave * 7.0;
-
-        // 1. Vệt rẽ sóng nước màu trắng xanh (White Wake Foam)
-        g.setColor(new Color(224, 242, 254, 120));
-        g.drawArc(-52, (int) (-14 + tailWag * 0.6), 38, 28, 130, 100);
-        g.drawArc(-62, (int) (-18 + tailWag), 48, 36, 130, 100);
-
-        // 2. Vây đuôi cá mập (Heterocercal Caudal Fin) vung vẩy mạnh mẽ
-        g.setColor(new Color(30, 41, 59)); // Viền đuôi
-        int[] tailX = { -36, -56, -46, -54 };
-        int[] tailY = { (int) (tailWag * 0.5), (int) (-18 + tailWag), (int) (tailWag), (int) (14 + tailWag) };
-        g.fillPolygon(tailX, tailY, 4);
-
-        g.setColor(new Color(51, 65, 85)); // Lõi vây đuôi
-        int[] tailInX = { -35, -53, -45, -51 };
-        int[] tailInY = { (int) (tailWag * 0.5), (int) (-16 + tailWag), (int) (tailWag), (int) (12 + tailWag) };
-        g.fillPolygon(tailInX, tailInY, 4);
-
-        // 3. Hai vây ngực (Pectoral Fins) dang rộng hình tam giác khí động học
-        g.setColor(new Color(51, 65, 85));
-        g.fillPolygon(new int[]{ -4, -18, 6 }, new int[]{ -12, -28, -12 }, 3);
-        g.fillPolygon(new int[]{ -4, -18, 6 }, new int[]{ 12, 28, 12 }, 3);
-        g.setColor(new Color(30, 41, 59));
-        g.drawPolygon(new int[]{ -4, -18, 6 }, new int[]{ -12, -28, -12 }, 3);
-        g.drawPolygon(new int[]{ -4, -18, 6 }, new int[]{ 12, 28, 12 }, 3);
-
-        // 4. Thân cá mập hình ngư lôi (Torpedo Predator Body)
-        g.setColor(new Color(15, 23, 42)); // Viền ngoài
-        g.fillOval(-38, -15, 78, 30);
-
-        // Lưng cá mập màu xám xanh biển sâu (Dorsal slate)
-        g.setColor(new Color(51, 65, 85));
-        g.fillOval(-36, -14, 74, 28);
-
-        // Bụng cá mập sáng màu bạc (Ventral countershading)
-        g.setColor(new Color(226, 232, 240));
-        g.fillOval(-28, -2, 58, 12);
-
-        // 5. Vây lưng cá mập (Dorsal Fin nhô lên rẽ nước)
-        g.setColor(new Color(30, 41, 59));
-        g.fillPolygon(new int[]{ -6, -16, 8 }, new int[]{ 0, -18, 0 }, 3);
-        g.setColor(new Color(71, 85, 105));
-        g.fillPolygon(new int[]{ -5, -14, 7 }, new int[]{ 0, -16, 0 }, 3);
-
-        // 6. 3 khe mang (Gill slits) bên thân
-        g.setColor(new Color(15, 23, 42));
-        for (int i = 0; i < 3; i++) {
-            g.drawLine(4 + i * 4, -8, 2 + i * 4, -2);
-            g.drawLine(4 + i * 4, 8, 2 + i * 4, 2);
-        }
-
-        // 7. Hàm răng sắc nhọn & Mõm nhọn
-        g.setColor(Color.WHITE);
-        for (int i = 0; i < 4; i++) {
-            g.drawLine(24 + i * 3, -4, 26 + i * 3, -1);
-            g.drawLine(24 + i * 3, 4, 26 + i * 3, 1);
-        }
-
-        // 8. Đôi mắt săn mồi hung hãn
-        g.setColor(new Color(15, 23, 42));
-        g.fillOval(18, -10, 6, 5);
-        g.fillOval(18, 5, 6, 5);
-        g.setColor(new Color(239, 68, 68)); // Mắt đỏ săn mồi
-        g.fillOval(19, -9, 4, 3);
-        g.fillOval(19, 6, 4, 3);
-        g.setColor(Color.BLACK);
-        g.fillRect(20, -9, 2, 3);
-        g.fillRect(20, 6, 2, 3);
-
-        // Phủ lớp depth tint mỏng theo độ sâu đại dương
-        Composite oldSharkComp = g.getComposite();
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, TINT_ALPHA_CREATURE));
-        g.setColor(COLOR_UNDERWATER_TINT);
-        g.fillOval(-42, -18, 86, 36);
-        g.setComposite(oldSharkComp);
-
-        g.setTransform(old);
 
         // Thanh máu nhỏ & Tên cá mập trên đầu
         int barW = 46;
@@ -6500,7 +6428,7 @@ public class LayeredRenderer {
             drawOctopusBoss(g, camera, boss);
 
         } else if (boss.getType() == Boss.Type.GIANT_PYTHON) {
-            // BOSS TRĂN KHỔNG LỒ (THÁI CỔ CỰ TRĂN)
+            // BOSS TRĂN KHỔNG LỒ (THÁI CỔ CỰ TRĂN - Sprite nguyên con, không vẽ chuỗi đốt cũ)
             if (!snakeWindupTelegraphDrawn && boss.getSnakeState() == Boss.SnakeBossState.ROAR_WINDUP && boss.getStunTimer() <= 0.0) {
                 drawSnakeBossTelegraph(g, camera, boss);
             }
@@ -6508,109 +6436,9 @@ public class LayeredRenderer {
             List<SnakeSegment> segments = boss.getSegments();
             boolean enraged = boss.getHealth() <= boss.getMaxHealth() * 0.5;
             Boss.SnakeBossState sState = boss.getSnakeState();
-
-            int segCount = segments.size();
-            int totalPts = 0;
             Stroke oldStroke = g.getStroke();
-            if (segCount >= 2) {
-                for (int i = 0; i < segCount; i++) {
-                    SnakeSegment seg = segments.get(i);
-                    Point2D.Double screen = camera.worldToScreen(seg.x, seg.y);
-                    snakeCtrlX[i] = screen.x;
-                    snakeCtrlY[i] = screen.y;
-                }
 
-                int stepsPerSeg = 4;
-                int m = 0;
-                for (int i = 0; i < segCount - 1; i++) {
-                    double p0x = (i > 0) ? snakeCtrlX[i - 1] : snakeCtrlX[0];
-                    double p0y = (i > 0) ? snakeCtrlY[i - 1] : snakeCtrlY[0];
-                    double p1x = snakeCtrlX[i];
-                    double p1y = snakeCtrlY[i];
-                    double p2x = snakeCtrlX[i + 1];
-                    double p2y = snakeCtrlY[i + 1];
-                    double p3x = (i + 2 < segCount) ? snakeCtrlX[i + 2] : snakeCtrlX[segCount - 1];
-                    double p3y = (i + 2 < segCount) ? snakeCtrlY[i + 2] : snakeCtrlY[segCount - 1];
-
-                    for (int k = 0; k < stepsPerSeg; k++) {
-                        double u = (double) k / stepsPerSeg;
-                        double u2 = u * u;
-                        double u3 = u2 * u;
-
-                        double x = 0.5 * (2.0 * p1x + (-p0x + p2x) * u + (2.0 * p0x - 5.0 * p1x + 4.0 * p2x - p3x) * u2 + (-p0x + 3.0 * p1x - 3.0 * p2x + p3x) * u3);
-                        double y = 0.5 * (2.0 * p1y + (-p0y + p2y) * u + (2.0 * p0y - 5.0 * p1y + 4.0 * p2y - p3y) * u2 + (-p0y + 3.0 * p1y - 3.0 * p2y + p3y) * u3);
-
-                        if (m < MAX_SNAKE_SPLINE_PTS) {
-                            snakeSplineX[m] = Math.round(x);
-                            snakeSplineY[m] = Math.round(y);
-                            m++;
-                        }
-                    }
-                }
-                if (m < MAX_SNAKE_SPLINE_PTS) {
-                    snakeSplineX[m] = Math.round(snakeCtrlX[segCount - 1]);
-                    snakeSplineY[m] = Math.round(snakeCtrlY[segCount - 1]);
-                    m++;
-                }
-                totalPts = m;
-
-                snakeBodyPath.reset();
-                snakeHighlightPath.reset();
-                snakeBodyPath.moveTo(snakeSplineX[0], snakeSplineY[0]);
-                snakeHighlightPath.moveTo(snakeSplineX[0] - 2.0, snakeSplineY[0] - 2.0);
-                for (int j = 1; j < totalPts; j++) {
-                    snakeBodyPath.lineTo(snakeSplineX[j], snakeSplineY[j]);
-                    snakeHighlightPath.lineTo(snakeSplineX[j] - 2.0, snakeSplineY[j] - 2.0);
-                }
-
-                // Dư ảnh lướt đâm khi đang COIL_DASH
-                if (sState == Boss.SnakeBossState.COIL_DASH && boss.getStunTimer() <= 0.0) {
-                    double gx1 = -boss.getLungeDirX() * 18.0;
-                    double gy1 = -boss.getLungeDirY() * 18.0;
-                    double gx2 = -boss.getLungeDirX() * 36.0;
-                    double gy2 = -boss.getLungeDirY() * 36.0;
-                    g.setStroke(STROKE_BOSS_BODY);
-                    g.setColor(COLOR_PYTHON_DASH_GHOST);
-                    g.setComposite(COMPOSITE_SNAKE_AFTERIMAGE_2);
-                    g.translate(gx2, gy2);
-                    g.draw(snakeBodyPath);
-                    g.translate(-gx2 + gx1, -gy2 + gy1);
-                    g.setComposite(COMPOSITE_SNAKE_AFTERIMAGE_1);
-                    g.draw(snakeBodyPath);
-                    g.translate(-gx1, -gy1);
-                    g.setComposite(oldComp);
-                }
-
-                // 1. Thân Cự Trăn 3 lớp nét tròn đồng nhất (Độ rộng đều 28.8px, Đuôi bo tròn tự nhiên)
-                g.setStroke(STROKE_BOSS_BORDER);
-                g.setColor(enraged ? new Color(69, 10, 10) : SNAKE_BOSS_PYTHON_OUTLINE);
-                g.draw(snakeBodyPath);
-
-                g.setStroke(STROKE_BOSS_BODY);
-                g.setColor(enraged ? new Color(127, 29, 29) : SNAKE_BOSS_PYTHON_BODY);
-                g.draw(snakeBodyPath);
-
-                g.setStroke(STROKE_BOSS_HIGHLIGHT);
-                g.setColor(SNAKE_BOSS_PYTHON_HIGHLIGHT);
-                g.draw(snakeHighlightPath);
-
-                g.setStroke(oldStroke);
-
-                // 2. Hoa văn vảy rồng hoàng kim lặp đều đặn kích thước đồng nhất suốt thân
-                Color patternCol = enraged ? new Color(239, 68, 68) : SNAKE_BOSS_PYTHON_PATTERN;
-                for (int j = 4; j < totalPts - 3; j += 4) {
-                    int px = (int) snakeSplineX[j];
-                    int py = (int) snakeSplineY[j];
-                    g.setColor(patternCol);
-                    g.fillRect(px - 3, py - 3, 6, 6);
-                    g.setColor(Color.WHITE);
-                    g.fillRect(px - 1, py - 1, 2, 2);
-                }
-            }
-
-            drawSnakeBossSegmentAndSkillDetails(g, camera, boss, segCount, totalPts, false, oldComp, oldStroke);
-
-            // 3. Đầu cự trăn / Sprite Boss Rắn thứ hai từ Sprite Sheet (image_13.png)
+            // Sprite Boss Rắn nguyên con từ SnakeBossAnimations
             double hWorldX = !segments.isEmpty() ? segments.get(0).x : boss.getX();
             double hWorldY = !segments.isEmpty() ? segments.get(0).y : boss.getY();
             double hAng = !segments.isEmpty() ? segments.get(0).angle : boss.getAngle();
@@ -6618,7 +6446,7 @@ public class LayeredRenderer {
             double breathY = (boss.isRecovering() && boss.getStunTimer() <= 0.0) ? Math.sin(boss.getAnimTimer() * 4.5) * 1.4 : 0.0;
 
             if (boss.isRecovering() && boss.getStunTimer() <= 0.0) {
-                drawBossRecoveryAura(g, hScreen.x, hScreen.y + breathY, boss, 36.0);
+                drawBossRecoveryAura(g, hScreen.x, hScreen.y + breathY, boss, 40.0);
             }
 
             BufferedImage snakeSprite = SnakeBossAnimations.getCurrentFrame(boss);
@@ -7574,18 +7402,23 @@ public class LayeredRenderer {
         drawSkillSlot(g, 14, 30, 22, "Q", "Phun Độc", "(25MP)", true, 1, canSpit,
                 player.getVenomCooldownTimer(), 0.45, 0);
 
+        // Chiêu W: Phun quạt 3 cầu [W] (35 MP, Yêu cầu Cấp 3)
+        boolean canFan = curMp >= Config.SnakeConfig.FAN_SPIT_MANA && player.getFanCooldownTimer() <= 0;
+        drawSkillSlot(g, 176, 30, 22, "W", "Phun Quạt", "(35MP)", level >= 3, 3, canFan,
+                player.getFanCooldownTimer(), Config.SnakeConfig.FAN_SPIT_COOLDOWN, 4);
+
         // Chiêu 2: Rung đuôi [E / F] (35 MP, Yêu cầu Cấp 2)
         boolean canRattle = curMp >= Config.SnakeConfig.RATTLE_TAIL_MANA && player.getRattleCooldownTimer() <= 0;
-        drawSkillSlot(g, 185, 30, 22, "E", "Rung Đuôi", "(35MP)", level >= 2, 2, canRattle,
+        drawSkillSlot(g, 344, 30, 22, "E", "Rung Đuôi", "(35MP)", level >= 2, 2, canRattle,
                 player.getRattleCooldownTimer(), Config.SnakeConfig.RATTLE_TAIL_COOLDOWN, 1);
 
         // Chiêu 3: Lướt Dash [SPACE] (Cấp 2+)
         boolean canDash = player.getDashCooldownTimer() <= 0;
-        drawSkillSlot(g, 355, 30, 22, "SPC", "Lướt Dash", "", level >= 2, 2, canDash,
+        drawSkillSlot(g, 512, 30, 22, "SPC", "Lướt Dash", "", level >= 2, 2, canDash,
                 player.getDashCooldownTimer(), Config.SnakeConfig.DASH_COOLDOWN, 2);
 
         // Chiêu 4: Nội Tại Da Dày [PASSIVE] (-20% DMG, Cấp 3+)
-        drawSkillSlot(g, 510, 30, 22, "P", "Da Dày", "(-20%)", level >= 3, 3, true,
+        drawSkillSlot(g, 654, 30, 22, "P", "Da Dày", "(-20%)", level >= 3, 3, true,
                 0, 1.0, 3);
 
         // Trạng thái ẩn nấp / bơi / con mồi sống bên góc phải
@@ -7654,6 +7487,17 @@ public class LayeredRenderer {
                 g.setColor(new Color(254, 240, 138));
                 g.fillRect(cx - 1, cy - 3, 2, 6);
                 g.fillRect(cx - 3, cy - 1, 6, 2);
+            }
+            case 4 -> {
+                // Icon Phun Quạt 3 Cầu (Fan Volley)
+                g.setColor(canCast ? new Color(74, 222, 128) : new Color(34, 197, 94, 120));
+                g.fillOval(cx - 6, cy - 6, 4, 4);
+                g.fillOval(cx + 2, cy - 6, 4, 4);
+                g.fillOval(cx - 2, cy - 8, 4, 4);
+                g.setColor(new Color(220, 252, 231));
+                g.drawLine(cx, cy + 5, cx - 4, cy - 4);
+                g.drawLine(cx, cy + 5, cx, cy - 6);
+                g.drawLine(cx, cy + 5, cx + 4, cy - 4);
             }
         }
     }

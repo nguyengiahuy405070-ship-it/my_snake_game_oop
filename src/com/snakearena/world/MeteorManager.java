@@ -188,7 +188,7 @@ public class MeteorManager {
             }
 
             if (minDist <= m.radius) {
-                if (snake.takeDamage(Config.Meteor.DAMAGE, camera) && snake.isPlayer() && texts != null) {
+                if (snake.takeDamageAt(Config.Meteor.DAMAGE, m.targetX, m.targetY, camera) && snake.isPlayer() && texts != null) {
                     texts.spawn(snake.getX(), snake.getY() - 36,
                             "☄ THIÊN THẠCH NỔ (-" + Config.Meteor.DAMAGE + " HP)!",
                             METEOR_HIT_COLOR, 2.0, 16);

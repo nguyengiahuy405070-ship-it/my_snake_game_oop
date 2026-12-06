@@ -58,6 +58,7 @@ public class AssetManager {
         EagleAnimations.init();
         FrogAnimations.init();
         SnakeBossAnimations.init();
+        VoidDragonAnimations.init();
 
         initialized = true;
     }

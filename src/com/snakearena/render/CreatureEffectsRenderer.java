@@ -280,41 +280,10 @@ public final class CreatureEffectsRenderer {
                 : Math.sin(animTime * 4.0) * 1.5;
         double shadowOffY = 16.0 + Math.max(0.0, wingBeat * 0.7);
 
-        // 1. Bóng đổ lớn dưới các đốt đuôi & cánh trên mặt đất núi lửa
-        List<SnakeSegment> segments = boss.getSegments();
-        g.setColor(VOID_SHADOW);
-        if (segments != null && !segments.isEmpty()) {
-            for (int i = segments.size() - 1; i >= 1; i--) {
-                SnakeSegment seg = segments.get(i);
-                Point2D.Double sp = camera.worldToScreen(seg.x, seg.y);
-                double taper = Math.max(0.42, 1.0 - (i / (double) segments.size()) * 0.58);
-                int sw = (int) Math.round(28.0 * taper);
-                int sh = (int) Math.round(16.0 * taper);
-                g.fillOval((int) Math.round(sp.x - sw * 0.5), (int) Math.round(sp.y + shadowOffY - sh * 0.5), sw, sh);
-            }
-        }
+        // 1. Bóng đổ lớn dưới thân Rồng trên mặt đất núi lửa
         Point2D.Double hScreen = camera.worldToScreen(boss.getX(), boss.getY());
+        g.setColor(VOID_SHADOW);
         g.fillOval((int) Math.round(hScreen.x - 64), (int) Math.round(hScreen.y + shadowOffY - 22), 128, 44);
-
-        // 2. Đuôi & thân Rồng uốn lượn với gai lưng phát sáng
-        if (segments != null && segments.size() >= 2) {
-            for (int i = segments.size() - 1; i >= 1; i--) {
-                SnakeSegment seg = segments.get(i);
-                Point2D.Double sp = camera.worldToScreen(seg.x, seg.y);
-                double taper = Math.max(0.45, 1.0 - (i / (double) segments.size()) * 0.55);
-                int r = (int) Math.round(13.0 * taper);
-                double sy = sp.y - wingBeat * 0.35 * taper;
-                g.setColor(VOID_TAIL_OUTLINE);
-                g.fillOval((int) Math.round(sp.x - r - 2), (int) Math.round(sy - r - 2), (r + 2) * 2, (r + 2) * 2);
-                g.setColor(enraged ? VOID_TAIL_ENRAGED : VOID_TAIL_BODY);
-                g.fillOval((int) Math.round(sp.x - r), (int) Math.round(sy - r), r * 2, r * 2);
-                if (i % 2 == 0) {
-                    g.setColor(VOID_SPINE_EMBER);
-                    int er = Math.max(2, r / 2);
-                    g.fillOval((int) Math.round(sp.x - er), (int) Math.round(sy - er), er * 2, er * 2);
-                }
-            }
-        }
 
         // 3. Hào quang Ulti khổng lồ khi triệu hồi Mưa Thiên Thạch hoặc nổi điên
         double drawY = hScreen.y - wingBeat;
@@ -337,15 +306,9 @@ public final class CreatureEffectsRenderer {
         BufferedImage sprite = VoidDragonAnimations.getCurrentFrame(boss);
         if (sprite != null) {
             boolean facingRight = Math.cos(boss.getAngle()) >= 0.0;
-            if (!recovering && boss.getStunTimer() <= 0.0 && sState == Boss.SnakeBossState.CHASE) {
-                int fIdx = (int) (animTime * 8.0);
-                sprite = boss.isCharging()
-                        ? VoidDragonAnimations.getCrawlFrame(fIdx, facingRight)
-                        : VoidDragonAnimations.getFlyingFrame(fIdx, facingRight);
-            }
             AffineTransform old = g.getTransform();
             g.translate(hScreen.x, drawY);
-            double tilt = Math.max(-0.22, Math.min(0.22, Math.sin(boss.getAngle()) * 0.16));
+            double tilt = Math.max(-0.22, Math.min(0.22, Math.sin(boss.getAngle()) * 0.16)) * (facingRight ? 1.0 : -1.0);
             g.rotate(tilt);
             g.drawImage(sprite, -sprite.getWidth() / 2, -sprite.getHeight() / 2, null);
             g.setTransform(old);
