@@ -369,4 +369,21 @@ public class Config {
         public static final double LAVA_TICK_INTERVAL = 0.70;
         public static final double LAVA_BURN_FLASH_DURATION = 0.45;
     }
+
+    // 9. Hệ thống Thiên Thạch Rơi (VolcanoStage)
+    public static class Meteor {
+        public static final double SPAWN_INTERVAL_MIN = 3.2;
+        public static final double SPAWN_INTERVAL_MAX = 5.2;
+        public static final int MAX_ACTIVE_METEORS = 4;
+        public static final double SPAWN_MIN_RADIUS = 70.0;
+        public static final double SPAWN_MAX_RADIUS = 380.0;
+        public static final double WARNING_DURATION = 1.3;
+        public static final double FALL_DURATION = 0.28;
+        public static final double CRATER_DURATION = 3.0;
+        public static final double EXPLOSION_RADIUS = 78.0;
+        public static final int DAMAGE = 32;
+        public static final double CAMERA_SHAKE = 10.0;
+        public static final double FALL_OFFSET_X = 290.0;
+        public static final double FALL_OFFSET_Y = -340.0;
+    }
 }

@@ -41,6 +41,19 @@ public class AssetManager {
         loadImage("snake_body_green", "snake_body_green.png");
         loadImage("crocodile", "crocodile.png");
 
+        // Map 3: Núi Lửa (VolcanoStage) - Sinh vật & Thiên thạch
+        loadImage("fire_salamander_1", "fire_salamander_1.png");
+        loadImage("fire_salamander_2", "fire_salamander_2.png");
+        loadImage("magma_beetle_1", "magma_beetle_1.png");
+        loadImage("magma_beetle_2", "magma_beetle_2.png");
+        loadImage("magma_scorpion_1", "magma_scorpion_1.png");
+        loadImage("magma_scorpion_2", "magma_scorpion_2.png");
+        loadImage("ember_wisp_1", "ember_wisp_1.png");
+        loadImage("ember_wisp_2", "ember_wisp_2.png");
+        loadImage("meteor_1", "meteor_1.png");
+        loadImage("meteor_2", "meteor_2.png");
+        loadImage("meteor_crater", "meteor_crater.png");
+
         PreyAnimations.init();
         EagleAnimations.init();
         FrogAnimations.init();

@@ -8,6 +8,7 @@ import com.snakearena.stage.Stage;
 import com.snakearena.stage.StageRegistry;
 import com.snakearena.world.Chunk;
 import com.snakearena.world.ChunkManager;
+import com.snakearena.world.MeteorManager;
 import com.snakearena.world.WorldProp;
 import javax.swing.*;
 import java.awt.*;
@@ -67,6 +68,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     private final List<Snake> allSnakesCache = new ArrayList<>();
     private Eagle eagle = null;
     private double eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
+    private final MeteorManager meteorManager = new MeteorManager();
 
     private final ParticleSystem particles = new ParticleSystem();
     private final FloatingTextManager texts = new FloatingTextManager();
@@ -318,6 +320,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         texts.clear();
         eagle = null;
         eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
+        meteorManager.clear();
 
         isGameOver = false;
         isPaused = false;
@@ -341,17 +344,22 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         }
     }
 
-    private void spawnCrocodile(boolean near) {
+    private boolean spawnCrocodile(boolean near) {
+        boolean aquatic = stage.isPredatorAquatic();
         for (int attempts = 0; attempts < 35; attempts++) {
             double angle = Math.random() * Math.PI * 2.0;
             double dist = near ? (200.0 + Math.random() * 500.0) : (450.0 + Math.random() * 950.0);
             double cx = player.getX() + Math.cos(angle) * dist;
             double cy = player.getY() + Math.sin(angle) * dist;
-            if (world.isInWater(cx, cy)) {
-                crocodiles.add(new Crocodile(cx, cy));
-                break;
+            boolean validSpot = aquatic
+                    ? world.isInWater(cx, cy)
+                    : !world.checkCollision(cx, cy, 22.0).collided;
+            if (validSpot) {
+                crocodiles.add(stage.createPredator(cx, cy));
+                return true;
             }
         }
+        return false;
     }
 
     private boolean isBossDefeatedOrActive(Boss.Type type) {
@@ -408,39 +416,19 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             py = player.getY() + Math.sin(angle) * dist;
         }
 
-        double roll = Math.random();
-        Prey.Type type;
-        int foodVal, energyVal;
-        double speed, fleeR;
-
-        // Động vật nhỏ cho từ 3 EXP trở lên (chuột, ếch, bướm, cá = 3 EXP; thỏ/cá lớn = 4 EXP)
-        if (roll < 0.35) {
-            type = Prey.Type.MOUSE; foodVal = 10; energyVal = 3; speed = 55.0; fleeR = 140.0;
-        } else if (roll < 0.65) {
-            type = Prey.Type.FROG; foodVal = 15; energyVal = 3; speed = 40.0; fleeR = 120.0;
-        } else if (roll < 0.85) {
-            type = Prey.Type.BUTTERFLY; foodVal = 12; energyVal = 3; speed = 45.0; fleeR = 100.0;
-        } else {
-            type = Prey.Type.RABBIT; foodVal = 20; energyVal = 4; speed = 75.0; fleeR = 180.0;
-        }
-
-        Prey prey = new Prey(px, py, type, foodVal, energyVal, speed, fleeR);
-        if (stage.isWaterWorld()) {
-            prey.setWaterOnly(true);
-            // Bơi hoàn toàn dưới nước: nếu chạm đất đảo, tìm tọa độ nước gần nhất
-            if (!world.isInWater(px, py)) {
-                for (int step = 1; step <= 8; step++) {
-                    double testX = px + Math.cos(angle) * step * 32.0;
-                    double testY = py + Math.sin(angle) * step * 32.0;
-                    if (world.isInWater(testX, testY)) {
-                        prey = new Prey(testX, testY, type, foodVal, energyVal, speed, fleeR);
-                        prey.setWaterOnly(true);
-                        break;
-                    }
+        if (stage.isWaterWorld() && !world.isInWater(px, py)) {
+            for (int step = 1; step <= 8; step++) {
+                double testX = px + Math.cos(angle) * step * 32.0;
+                double testY = py + Math.sin(angle) * step * 32.0;
+                if (world.isInWater(testX, testY)) {
+                    px = testX;
+                    py = testY;
+                    break;
                 }
             }
         }
 
+        Prey prey = stage.createPrey(px, py);
         preys.add(prey);
     }
 
@@ -652,23 +640,27 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             } else {
                 croc.update(dt, player, world, camera, particles, texts);
 
-                // Đòn lướt Dash của người chơi húc cá sấu
+                // Đòn lướt Dash của người chơi húc quái săn mồi (Cá sấu / Bọ cạp lửa)
                 if (player.isDashing() && Math.hypot(player.getX() - croc.getX(), player.getY() - croc.getY()) < 32.0) {
                     int dashDmg = 45 + player.getSkillDamageBonus();
                     croc.takeDamage(dashDmg, texts, particles);
                     camera.shake(8.0);
-                    texts.spawn(croc.getX(), croc.getY() - 24, "⚔ LƯỚT HÚC CÁ SẤU (-" + dashDmg + " HP)!", new Color(56, 189, 248), 1.8, 14);
+                    texts.spawn(croc.getX(), croc.getY() - 24, "⚔ LƯỚT HÚC " + croc.getDisplayName() + " (-" + dashDmg + " HP)!", new Color(56, 189, 248), 1.8, 14);
                     if (!croc.isAlive()) {
                         player.addExp(12, 80, particles, texts);
                         player.healOnKill(Config.SnakeConfig.calcKillHeal(Config.SnakeConfig.KILL_HEAL_CROCODILE_FIXED, Config.SnakeConfig.KILL_HEAL_CROCODILE_RATIO, player.getMaxHealth()), particles, texts);
-                        texts.spawn(croc.getX(), croc.getY() - 34, "★ DIỆT CÁ SẤU (+12 EXP)!", new Color(250, 204, 21), 2.5, 16);
+                        texts.spawn(croc.getX(), croc.getY() - 34, "★ DIỆT " + croc.getDisplayName() + " (+12 EXP)!", new Color(250, 204, 21), 2.5, 16);
                     }
                 }
             }
         }
         int targetCrocs = stage.getTargetCrocodiles();
-        while (crocodiles.size() < targetCrocs) {
-            spawnCrocodile(false);
+        int crocSpawnAttempts = 0;
+        while (crocodiles.size() < targetCrocs && crocSpawnAttempts < 12) {
+            crocSpawnAttempts++;
+            if (!spawnCrocodile(false)) {
+                break;
+            }
         }
 
         // 8. Cập nhật con mồi
@@ -689,19 +681,25 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
             spawnPrey(false);
         }
 
-        // 9. Cập nhật Kẻ săn mồi trên không: Đại bàng (Màn 1) / Chim hải âu (Màn 2)
-        eagleTimer -= dt;
-        if (eagleTimer <= 0 && (eagle == null || !eagle.isAlive())) {
-            double targetX = player.getX() + (Math.random() - 0.5) * 60.0;
-            double targetY = player.getY() + (Math.random() - 0.5) * 60.0;
-            eagle = new Eagle(targetX, targetY, currentStage);
-            eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
-            texts.spawn(player.getX(), player.getY() - 48, stage.getAerialWarning(), stage.getAerialWarningColor(), 2.8, 16);
-            SoundManager.playEagle();
+        // 9. Cập nhật Kẻ săn mồi trên không (Đại bàng / Hải âu) hoặc Thiên Thạch Rơi (VolcanoStage)
+        if (stage.hasAerialPredator()) {
+            eagleTimer -= dt;
+            if (eagleTimer <= 0 && (eagle == null || !eagle.isAlive())) {
+                double targetX = player.getX() + (Math.random() - 0.5) * 60.0;
+                double targetY = player.getY() + (Math.random() - 0.5) * 60.0;
+                eagle = new Eagle(targetX, targetY, currentStage);
+                eagleTimer = Config.Ecosystem.EAGLE_INTERVAL;
+                texts.spawn(player.getX(), player.getY() - 48, stage.getAerialWarning(), stage.getAerialWarningColor(), 2.8, 16);
+                SoundManager.playEagle();
+            }
+
+            if (eagle != null && eagle.isAlive()) {
+                eagle.update(dt, allSnakesCache, preys, player, camera, particles, texts);
+            }
         }
 
-        if (eagle != null && eagle.isAlive()) {
-            eagle.update(dt, allSnakesCache, preys, player, camera, particles, texts);
+        if (stage.hasMeteors()) {
+            meteorManager.update(dt, stage, player, allSnakesCache, camera, particles, texts);
         }
 
         // 10. Ăn mồi (Người chơi chỉ ăn được khi KHÔNG ẩn nấp!)
@@ -888,12 +886,12 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                         int cDot = Config.SnakeConfig.VENOM_DOT_DMG + (player.getSkillDamageBonus() / 3);
                         croc.takeDamage(cImpact, texts, particles);
                         croc.inflictPoison(Config.SnakeConfig.VENOM_DOT_DURATION, cDot);
-                        texts.spawn(croc.getX(), croc.getY() - 20, "☠ CÁ SẤU TRÚNG ĐỘC (-" + cImpact + " HP)!", new Color(74, 222, 128), 1.5, 14);
+                        texts.spawn(croc.getX(), croc.getY() - 20, "☠ " + croc.getDisplayName() + " TRÚNG ĐỘC (-" + cImpact + " HP)!", new Color(74, 222, 128), 1.5, 14);
                         particles.spawnPoisonSplash(bolt.getX(), bolt.getY());
                         if (!croc.isAlive()) {
                             player.addExp(12, 80, particles, texts);
                             player.healOnKill(Config.SnakeConfig.calcKillHeal(Config.SnakeConfig.KILL_HEAL_CROCODILE_FIXED, Config.SnakeConfig.KILL_HEAL_CROCODILE_RATIO, player.getMaxHealth()), particles, texts);
-                            texts.spawn(croc.getX(), croc.getY() - 32, "★ DIỆT CÁ SẤU (+12 EXP)!", new Color(250, 204, 21), 2.5, 16);
+                            texts.spawn(croc.getX(), croc.getY() - 32, "★ DIỆT " + croc.getDisplayName() + " (+12 EXP)!", new Color(250, 204, 21), 2.5, 16);
                         }
                         hit = true;
                         break;
@@ -1051,7 +1049,7 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
                     logicGraphics, logicWidth, logicHeight, camera,
                     cachedActiveChunks, player, aiSnakes, bosses, preys,
                     crocodiles, eagle, poisonBolts, particles, texts,
-                    FIXED_TIME_STEP, currentStage
+                    FIXED_TIME_STEP, currentStage, meteorManager
                 );
 
                 g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);

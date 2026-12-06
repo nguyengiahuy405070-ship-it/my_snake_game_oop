@@ -16,7 +16,10 @@ public class Prey {
         RABBIT,
         FROG,
         MOUSE,
-        BUTTERFLY
+        BUTTERFLY,
+        FIRE_SALAMANDER,
+        MAGMA_BEETLE,
+        EMBER_WISP
     }
 
     public enum RabbitState {
@@ -53,6 +56,7 @@ public class Prey {
     private double stunTimer = 0.0;
 
     private boolean waterOnly = false;
+    private boolean lavaImmune = false;
 
     // Hoạt ảnh chung (Common animation state)
     private double animClock = 0.0;
@@ -109,6 +113,7 @@ public class Prey {
         this.variant = (int) (Math.random() * Config.PreyAnim.BUTTERFLY_VARIANTS);
         this.phaseOffset = Math.random() * Math.PI * 2.0;
         this.facingRight = Math.cos(this.angle) >= 0;
+        this.lavaImmune = (type == Type.FIRE_SALAMANDER || type == Type.MAGMA_BEETLE || type == Type.EMBER_WISP);
 
         // Khởi tạo thời gian nghỉ/chạy ngẫu nhiên
         this.rabbitRestDuration = Config.PreyAnim.RABBIT_REST_MIN +
@@ -130,6 +135,14 @@ public class Prey {
 
     public boolean isWaterOnly() {
         return waterOnly;
+    }
+
+    public void setLavaImmune(boolean lavaImmune) {
+        this.lavaImmune = lavaImmune;
+    }
+
+    public boolean isLavaImmune() {
+        return lavaImmune;
     }
 
     public void stun(double duration) {
@@ -590,6 +603,43 @@ public class Prey {
             if (moveSpeed > 0.0) {
                 moveStep(dt, world, moveSpeed);
             }
+            return;
+        }
+
+        // =========================================================================
+        // E. SINH VẬT NÚI LỬA (FIRE_SALAMANDER, MAGMA_BEETLE, EMBER_WISP)
+        // =========================================================================
+        if (type == Type.FIRE_SALAMANDER) {
+            state = inFleeRange ? "FLEE" : "WALK";
+            double frameInterval = inFleeRange ? 0.085 : 0.15;
+            currentFrame = ((int) Math.floor((animClock + phaseOffset) / frameInterval)) & 1;
+            lift = 0.0;
+            double moveSpeed = inFleeRange ? baseSpeed * 1.45 : baseSpeed;
+            moveStep(dt, world, moveSpeed);
+            return;
+        }
+
+        if (type == Type.MAGMA_BEETLE) {
+            state = inFleeRange ? "FLEE" : "WALK";
+            double frameInterval = inFleeRange ? 0.11 : 0.22;
+            currentFrame = ((int) Math.floor((animClock + phaseOffset) / frameInterval)) & 1;
+            lift = 0.0;
+            double moveSpeed = inFleeRange ? baseSpeed * 1.35 : baseSpeed;
+            moveStep(dt, world, moveSpeed);
+            return;
+        }
+
+        if (type == Type.EMBER_WISP) {
+            state = "FLY";
+            currentFrame = ((int) Math.floor((animClock + phaseOffset) / 0.14)) & 1;
+            lift = 18.0 + Math.sin(animClock * 3.8 + phaseOffset) * 5.0;
+            double moveSpeed = inFleeRange ? baseSpeed * 1.40 : baseSpeed;
+            angle += Math.sin(animClock * 3.2 + phaseOffset) * 0.06;
+            x += Math.cos(angle) * moveSpeed * dt;
+            y += Math.sin(angle) * moveSpeed * dt;
+            if (particles != null && inView && Math.random() < 0.02) {
+                particles.spawnMeteorEmber(x, y - lift);
+            }
         }
     }
 
@@ -597,7 +647,10 @@ public class Prey {
         double nx = x + Math.cos(angle) * moveSpeed * dt;
         double ny = y + Math.sin(angle) * moveSpeed * dt;
 
-        if (world.isSafeGround(nx, ny, 8.0) && (!waterOnly || world.isInWater(nx, ny))) {
+        boolean groundOk = lavaImmune
+                ? !world.checkCollision(nx, ny, 8.0).collided
+                : world.isSafeGround(nx, ny, 8.0);
+        if (groundOk && (!waterOnly || world.isInWater(nx, ny))) {
             x = nx;
             y = ny;
         } else {

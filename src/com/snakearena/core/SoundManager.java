@@ -185,6 +185,29 @@ public final class SoundManager {
         });
     }
 
+    /**
+     * Am thanh no thien thach 8-bit cho VolcanoStage.
+     */
+    public static void playMeteorExplosion() {
+        if (!soundEnabled) return;
+        soundPool.submit(() -> {
+            int durationMs = 340;
+            int numSamples = (int) (SAMPLE_RATE * (durationMs / 1000.0));
+            byte[] buffer = new byte[numSamples];
+            for (int i = 0; i < numSamples; i++) {
+                double progress = (double) i / numSamples;
+                double time = i / SAMPLE_RATE;
+                double freq = 170.0 - 134.0 * progress;
+                double rumble = generateSample(WaveType.SAWTOOTH, freq, time);
+                double crackle = generateSample(WaveType.NOISE, freq, time);
+                double mix = rumble * 0.45 + crackle * 0.55;
+                double env = Math.pow(1.0 - progress, 1.35);
+                buffer[i] = (byte) Math.max(-127, Math.min(127, mix * env * 0.52 * 127.0));
+            }
+            writeAudio(buffer);
+        });
+    }
+
     private enum WaveType { SQUARE, TRIANGLE, SAWTOOTH, NOISE }
     private static void playTone(int frequency, int durationMs, float volume, WaveType wave) {
         try {
@@ -224,12 +247,27 @@ public final class SoundManager {
         };
     }
     private static void writeAudio(byte[] buffer) {
+        if (buffer == null || buffer.length == 0) return;
         try {
-            AudioFormat format = new AudioFormat(SAMPLE_RATE, 8, 1, true, false);
+            // Chuyen 22050Hz 8-bit mono -> 44100Hz 16-bit stereo de tuong thich tot hon voi Windows 11 / Realtek / Spatial Audio
+            byte[] pcm16Stereo = new byte[buffer.length * 8];
+            int outIdx = 0;
+            for (int i = 0; i < buffer.length; i++) {
+                short sample16 = (short) (buffer[i] << 8);
+                byte lo = (byte) (sample16 & 0xFF);
+                byte hi = (byte) ((sample16 >> 8) & 0xFF);
+                for (int rep = 0; rep < 2; rep++) {
+                    pcm16Stereo[outIdx++] = lo;
+                    pcm16Stereo[outIdx++] = hi;
+                    pcm16Stereo[outIdx++] = lo;
+                    pcm16Stereo[outIdx++] = hi;
+                }
+            }
+            AudioFormat format = new AudioFormat(SAMPLE_RATE * 2f, 16, 2, true, false);
             try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
-                line.open(format, buffer.length);
+                line.open(format, pcm16Stereo.length);
                 line.start();
-                line.write(buffer, 0, buffer.length);
+                line.write(pcm16Stereo, 0, pcm16Stereo.length);
                 line.drain();
             }
         } catch (Exception ignored) {}
