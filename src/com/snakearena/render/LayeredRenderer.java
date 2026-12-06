@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import com.snakearena.stage.Stage;
+import com.snakearena.render.atmosphere.AtmosphereLayer;
 import com.snakearena.stage.StageRegistry;
 /**
  * Pipeline tách lớp môi trường (Layered Rendering) chuẩn 7 lớp đồ họa:
@@ -981,7 +982,7 @@ public class LayeredRenderer {
             ));
         }
     }
-
+    private final AtmosphereLayer atmosphere = new AtmosphereLayer(); // PHAN 3: thoi tiet theo map
     public void renderWorldLayers(Graphics2D g2d, int viewW, int viewH, Camera camera,
                                   List<Chunk> activeChunks, PlayerSnake player,
                                   List<AISnake> aiSnakes, List<Boss> bosses, List<Prey> preys,
@@ -1083,6 +1084,7 @@ public class LayeredRenderer {
         // LỚP 5: CANOPY / AIR (Mây Parallax, Tia Độc, Bướm, Đại bàng, Hạt, Sương mù)
         // ==========================================
         renderAirLayer(g2d, viewW, viewH, camera, eagle, preys, poisonBolts, particles, dt, stageId);
+        atmosphere.renderWorld(g2d, camera, viewW, viewH, stage, particles, dt); // PHAN 3
         if (stage.hasMeteors() && meteorManager != null) {
             MeteorRenderer.renderAirLayer(g2d, camera, meteorManager, ambientTimer);
         }
@@ -1101,6 +1103,7 @@ public class LayeredRenderer {
         // LỚP 6C: POST-FX VIGNETTE (Cached RadialGradientPaint)
         // ==========================================
         renderVignette(g2d, viewW, viewH);
+        atmosphere.renderOverlay(g2d, camera, viewW, viewH); // PHAN 3
 
         // ==========================================
         // LỚP 6D: CHỮ BAY TRONG THẾ GIỚI

@@ -1,6 +1,8 @@
 package com.snakearena.stage;
 
 import com.snakearena.entity.Boss;
+import com.snakearena.render.atmosphere.AtmosphereEffect;
+import com.snakearena.render.atmosphere.OceanAtmosphere;
 import java.awt.Color;
 
 /** Màn 2: Đại Dương / Rạn San Hô. */
@@ -25,6 +27,7 @@ public class OceanStage extends Stage {
     @Override public Color getBackgroundColor() { return new Color(2, 132, 199); }
     @Override public Color getAccentColor() { return new Color(56, 189, 248); }
     @Override public boolean isWaterWorld() { return true; }
+    @Override public AtmosphereEffect createAtmosphere() { return new OceanAtmosphere(); }
     @Override public boolean hasCurrentZones() { return true; }
 
     @Override public int getInitialCrocodiles() { return 8; }

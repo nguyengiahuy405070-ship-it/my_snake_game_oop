@@ -1,6 +1,8 @@
 package com.snakearena.stage;
 
 import com.snakearena.entity.Boss;
+import com.snakearena.render.atmosphere.AtmosphereEffect;
+import com.snakearena.render.atmosphere.NoAtmosphere;
 import com.snakearena.entity.Crocodile;
 import com.snakearena.entity.Prey;
 import java.awt.Color;
@@ -104,6 +106,10 @@ public abstract class Stage {
         return 1.0;
     }
 
+    /** PHẦN 3: hiệu ứng thời tiết / bầu không khí của màn. Mặc định: không có. */
+    public AtmosphereEffect createAtmosphere() {
+        return new NoAtmosphere();
+    }
     // ===== Sinh vật =====
 
     /** Danh sách loài con mồi hợp lệ của màn chơi. */
