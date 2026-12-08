@@ -120,6 +120,12 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     private Point mouseScreenPos = new Point(DEFAULT_WIDTH / 2, DEFAULT_HEIGHT / 2);
     private boolean useMouse = true;
 
+    // Trạng thái toàn màn hình (F11)
+    private boolean isFullscreen = false;
+    private boolean togglingFullscreen = false;
+    private Rectangle windowedBounds = null;
+    private int windowedExtendedState = Frame.NORMAL;
+
     public GamePanel() {
         setPreferredSize(new Dimension(DEFAULT_WIDTH, DEFAULT_HEIGHT));
         setBackground(Color.BLACK);
@@ -148,7 +154,9 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
     @Override
     public void removeNotify() {
         super.removeNotify();
-        stopGameLoop();
+        if (!togglingFullscreen) {
+            stopGameLoop();
+        }
     }
 
     public synchronized void startGameLoop() {
@@ -1108,12 +1116,71 @@ public class GamePanel extends JPanel implements Runnable, KeyListener, MouseLis
         Toolkit.getDefaultToolkit().sync();
     }
 
+    /**
+     * Bật/tắt chế độ toàn màn hình không viền (F11) mà không làm gián đoạn vòng lặp game hay mất focus.
+     */
+    private void toggleFullscreen() {
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (!(window instanceof JFrame frame)) {
+            return;
+        }
+
+        GraphicsConfiguration gc = frame.getGraphicsConfiguration();
+        GraphicsDevice gd = (gc != null)
+            ? gc.getDevice()
+            : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+
+        togglingFullscreen = true;
+        try {
+            if (!isFullscreen) {
+                windowedExtendedState = frame.getExtendedState();
+                if ((windowedExtendedState & Frame.MAXIMIZED_BOTH) == 0) {
+                    windowedBounds = frame.getBounds();
+                }
+
+                frame.dispose();
+                frame.setUndecorated(true);
+
+                if (gd.isFullScreenSupported()) {
+                    gd.setFullScreenWindow(frame);
+                } else {
+                    frame.setExtendedState(Frame.MAXIMIZED_BOTH);
+                    frame.setVisible(true);
+                }
+                isFullscreen = true;
+            } else {
+                if (gd.getFullScreenWindow() == frame) {
+                    gd.setFullScreenWindow(null);
+                }
+
+                frame.dispose();
+                frame.setUndecorated(false);
+                frame.setExtendedState(windowedExtendedState);
+                if ((windowedExtendedState & Frame.MAXIMIZED_BOTH) == 0 && windowedBounds != null) {
+                    frame.setBounds(windowedBounds);
+                }
+                frame.setVisible(true);
+                isFullscreen = false;
+            }
+        } finally {
+            togglingFullscreen = false;
+            requestFocusInWindow();
+            SwingUtilities.invokeLater(this::requestFocusInWindow);
+        }
+    }
+
     // ==========================================
     // XỬ LÝ SỰ KIỆN PHÍM BẤM & CHUỘT
     // ==========================================
     @Override
     public void keyPressed(KeyEvent e) {
         int code = e.getKeyCode();
+
+        // Bật/tắt chế độ toàn màn hình không viền bằng phím F11
+        if (code == KeyEvent.VK_F11) {
+            toggleFullscreen();
+            return;
+        }
 
         // Thoát hoặc quay về Menu bằng phím ESC
         if (code == KeyEvent.VK_ESCAPE) {

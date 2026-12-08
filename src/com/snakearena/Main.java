@@ -18,7 +18,7 @@ public class Main {
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("Snake Arena: Hệ Sinh Thái Săn Mồi (Pixel Art)");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setResizable(false);
+            frame.setResizable(true);
 
             GamePanel gamePanel = new GamePanel();
             frame.add(gamePanel);
